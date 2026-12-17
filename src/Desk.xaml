@@ -3,6 +3,38 @@
 <Style TargetType="Button"><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#574D64"/><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="13,8"/><Setter Property="BorderBrush" Value="#E2DFE6"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="box" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#9F90B2"/><Setter TargetName="box" Property="Opacity" Value=".74"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="box" Property="Opacity" Value=".55"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="box" Property="Opacity" Value=".43"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
 <Style TargetType="TextBox"><Setter Property="Padding" Value="10,8"/><Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="#E4E0E5"/><Setter Property="Foreground" Value="#30283B"/><Setter Property="FontSize" Value="14"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7"><ScrollViewer x:Name="PART_ContentHost"/></Border><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="chrome" Property="BorderBrush" Value="#A598BC"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
 <Style TargetType="ScrollBar"><Setter Property="Width" Value="6"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Track Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate><Border Background="#DCD7DF" CornerRadius="3"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></ControlTemplate></Setter.Value></Setter></Style>
+<Style x:Key="SpeakerList" TargetType="ListBox">
+ <Setter Property="Background" Value="#FFFDFC"/><Setter Property="BorderBrush" Value="#EAE4EE"/><Setter Property="Padding" Value="3"/>
+ <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+ <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+ <Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ListBoxItem">
+  <Setter Property="Padding" Value="9,6"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+   <Border x:Name="chip" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="5"><ContentPresenter/></Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="chip" Property="Background" Value="#F8F5FA"/></Trigger>
+    <Trigger Property="IsSelected" Value="True"><Setter TargetName="chip" Property="Background" Value="#EFEAF4"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style></Setter.Value></Setter>
+</Style>
+<DataTemplate x:Key="SpeakerLineItem">
+ <StackPanel ToolTip="{Binding Text}">
+  <TextBlock Text="{Binding Heading}" Foreground="#665176" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"/>
+  <TextBlock Text="{Binding Text}" Margin="0,4,0,0" Foreground="#3C3744" FontSize="13" TextTrimming="CharacterEllipsis"/>
+ </StackPanel>
+</DataTemplate>
+<DataTemplate x:Key="SpeakerChangeItem">
+ <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch" Margin="0,2" AutomationProperties.Name="{Binding Description}">
+  <StackPanel Margin="6,0,0,0">
+   <DockPanel LastChildFill="True">
+    <TextBlock DockPanel.Dock="Right" Text="{Binding Similarity}" Margin="12,0,0,0" Foreground="#31705F" FontSize="12"/>
+    <TextBlock Text="{Binding Description}" Foreground="#594468" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+   </DockPanel>
+   <TextBlock Text="{Binding Original}" Foreground="#3C3744" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0"/>
+  </StackPanel>
+ </CheckBox>
+</DataTemplate>
 </Window.Resources>
 <Border Background="#FFFEFC" BorderBrush="#DDD9DF" BorderThickness="1"><Grid>
 <Grid.ColumnDefinitions><ColumnDefinition Width="234"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -40,13 +72,14 @@
 <Canvas Name="Wave" Height="42" ClipToBounds="True" VerticalAlignment="Center"/>
 </DockPanel></Border>
 <Border Grid.Row="2" Name="Controls" BorderBrush="#EDE9EC" BorderThickness="0,0,0,1"><DockPanel LastChildFill="False">
-<StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="0,0,0,7"><Button Name="Person" Content="登记声纹"/><Button Name="Edit" Content="校订"/></StackPanel>
+<StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="0,0,0,7"><Button Name="Person" Content="发言人" Background="#EFEAF4"/><Button Name="Rematch" Content="重匹配" Margin="5,0,0,0"/><Button Name="Edit" Content="校订"/></StackPanel>
 <Button Name="Script" Content="逐字稿" FontSize="15" Padding="0,5,0,13" Margin="0,0,25,0"/>
 <Button Name="Summary" Content="会议纪要" FontSize="15" Padding="0,5,0,13" Margin="0,0,25,0"/>
 <Button Name="Translation" Content="译文" FontSize="15" Padding="0,5,0,13"/>
 </DockPanel></Border>
 <Grid Grid.Row="3"><ScrollViewer Name="Scroll" VerticalScrollBarVisibility="Auto" Margin="0,4,-18,4"><StackPanel Name="Feed" Margin="0,0,25,0"/></ScrollViewer>
 <TextBox Name="Editor" Visibility="Collapsed" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Margin="0,15,0,5" TextWrapping="Wrap" FontSize="15" Padding="16"/>
+<ContentControl Name="SpeakerPane" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
 <StackPanel Name="Welcome" VerticalAlignment="Center" Margin="0,0,0,55"><Canvas Name="Illustration" Height="132" Width="460" HorizontalAlignment="Center"/>
 <TextBlock Text="准备就绪" HorizontalAlignment="Center" FontSize="21" FontWeight="SemiBold" Margin="0,16,0,10"/><TextBlock Name="Tip" HorizontalAlignment="Center" Foreground="#79717F" FontSize="13" Text="请先征得参会者同意，录音保存在本机，AI 可能使用云端。"/><Button Name="StartMain" HorizontalAlignment="Center" Margin="0,26,0,0" Content="●    开始录音" Background="#624B7E" Foreground="White" Padding="26,12" FontSize="14"/></StackPanel></Grid>
 <Border Grid.Row="4" BorderThickness="0,1,0,0" BorderBrush="#EDE9EC"><DockPanel><Button Name="Folder" DockPanel.Dock="Right" Content="打开文件夹   ↗" Foreground="#655375" Padding="8,5,0,5"/><TextBlock Name="Foot" VerticalAlignment="Center" Foreground="#857F8B" FontSize="12" TextTrimming="CharacterEllipsis"/></DockPanel></Border>

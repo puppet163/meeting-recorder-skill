@@ -99,6 +99,45 @@ pre.muted{padding:15px 0}
  .tabs{gap:12px}
  button{min-height:42px}
 }
+
+#speaker-open{margin-left:auto;color:var(--plum);font-weight:600}
+#speaker-open[aria-expanded=true]{border-color:var(--plum)}
+#speakers{padding:16px 20px;border:1px solid var(--line);border-radius:14px;background:#fbf9fc;margin-top:14px;font-size:14px}
+.who-head,.who-fields,.who-actions,#choices{display:flex;align-items:center;gap:8px}
+.who-head{min-height:32px;margin-bottom:6px}
+.who-head h3,.who-head label{margin-right:auto}
+.who-head label,.who-head small,.who-help{color:var(--muted);font-size:13px}
+.who-head button{border:0;padding:3px 5px;min-height:30px;background:transparent;color:var(--plum)}
+.who-head button:hover:enabled{background:#efe9f4}
+.who-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.who-grid>div,.who-fields input,#spoken{min-width:0;max-width:100%}
+.who-fields input:first-child{flex:1.45}
+.who-fields input:nth-child(2){flex:1}
+#spoken-text{font-size:15px;line-height:1.7;max-height:116px;overflow:auto;overflow-wrap:anywhere;margin-top:10px}
+#choices{flex-wrap:wrap;margin-top:10px;max-height:114px;overflow:auto;gap:6px}
+#choices button{padding:4px 10px;min-height:30px;font-size:13px;border-radius:18px;overflow-wrap:anywhere}
+#choices button[aria-pressed=true],#review-list button[aria-pressed=true]{background:#eee8f4;color:var(--plum-dark);border-color:#b39dc3}
+.who-help{margin:14px 0}
+.who-actions{justify-content:flex-end;flex-wrap:wrap}
+#undo-names{margin-right:auto}
+#who-status{color:var(--mint);overflow-wrap:anywhere}
+#who-status:not(:empty){margin-top:10px}
+#who-status.error{color:var(--danger)}
+#who-review{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+#review-list{display:grid;gap:6px;max-height:38vh;overflow:auto;margin-bottom:12px}
+#review-list button{width:100%;text-align:left;display:grid;gap:2px;overflow-wrap:anywhere}
+#review-list button[aria-pressed=true] strong::before{content:'✓  '}
+#review-list button small{font-variant-numeric:tabular-nums}
+.notice{display:block;font-size:13px;color:var(--muted);margin:8px 0}
+@media(max-width:690px){
+ .tabs{gap:3px;justify-content:space-between;font-size:14px}
+ .tabs button{padding-inline:4px}
+ #speakers{padding:12px}
+ .who-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+ .who-actions button{padding:6px 9px;font-size:13px}
+ #undo-names{margin-right:0}
+ .who-actions{justify-content:flex-start}
+}
 </style>
 </head>
 <body>
@@ -136,7 +175,47 @@ pre.muted{padding:15px 0}
         <button type="button" data-tab="text" aria-pressed="true">逐字稿</button>
         <button type="button" data-tab="translation" aria-pressed="false">译文</button>
         <button type="button" data-tab="notes" aria-pressed="false">纪要</button>
+        <button type="button" id="speaker-open" aria-expanded="false" aria-controls="speakers">发言人</button>
       </nav>
+      <section id="speakers" aria-label="发言人" hidden>
+        <div class="who-head">
+          <h3>发言人</h3>
+          <button id="import-names" type="button">导入名单</button>
+          <input id="names-file" type="file" accept=".txt,.csv,.tsv" hidden>
+          <button id="speaker-close" type="button" aria-label="收起发言人">收起</button>
+        </div>
+        <div class="who-grid">
+          <div>
+            <div class="who-head"><label for="spoken">发言片段</label><button id="latest" type="button">最近一句</button></div>
+            <select id="spoken"></select>
+            <p id="spoken-text"></p>
+          </div>
+          <div>
+            <div class="who-head"><label for="who-name">姓名与角色</label><small id="roster-count"></small></div>
+            <div class="who-fields">
+              <input id="who-name" maxlength="40" placeholder="输入姓名或搜索名单" autocomplete="off">
+              <input id="who-role" aria-label="角色" maxlength="40" placeholder="角色（可选）" autocomplete="off">
+            </div>
+            <div id="choices" aria-label="名单快选"></div>
+          </div>
+        </div>
+        <p class="muted who-help">名单用 UTF-8 CSV 或 TXT，每行写姓名、角色，用逗号或制表符分隔。声纹保存在本机，同名同角色会更新原声纹，请先告知本人。</p>
+        <div class="who-actions">
+          <button type="button" id="rematch">重新匹配旧稿</button>
+          <button type="button" id="undo-names">撤销匹配</button>
+          <button type="button" id="save-label">仅标记这句</button>
+          <button type="button" class="primary" id="save-voice">标记并记住声音</button>
+        </div>
+        <p id="who-status" role="status"></p>
+        <div id="who-review" hidden>
+          <div class="who-head"><h3>校对建议</h3><button type="button" id="pick-all">全选</button></div>
+          <div id="review-list"></div>
+          <div class="who-actions">
+            <button id="discard-names" type="button">收起建议</button>
+            <button id="apply-names" type="button" class="primary">应用所选</button>
+          </div>
+        </div>
+      </section>
       <div class="viewer" id="viewer"><pre id="content" class="muted" tabindex="0">开始录音后，转写内容会显示在这里。</pre></div>
       <div class="export">
         <span>导出到本机</span>
@@ -156,6 +235,7 @@ pre.muted{padding:15px 0}
         </div>
         <label for="question">分析问题</label>
         <textarea id="question" maxlength="2000" placeholder="例如，哪些事项多次被提起但仍未解决？"></textarea>
+        <small class="notice">分析会使用所选范围的逐字稿和问题。本机接口或 Agent 可能转发至云端并产生费用。</small>
         <div class="actions">
           <button class="primary" type="button" id="local-analysis">用本机 AI 分析</button>
           <button type="button" id="agent-analysis">加入 Agent 队列</button>
@@ -256,6 +336,7 @@ function renderList() {
 
 function selectMeeting(id) {
   if (id === chosen) return;
+  hideWho();
   chosen = id;
   version++;
   notesFresh = false;
@@ -303,6 +384,7 @@ function showMeeting() {
   $('minutes').disabled = !!blocked || state !== '已完成';
   for (const button of exports) button.disabled = !!blocked || !data || live;
   for (const id of ['new', 'exit', 'local-analysis', 'agent-analysis']) $(id).disabled = !!(actionPending || stopped || !token);
+  whoControls();
   wave(meeting ? meeting.peaks : []);
 }
 
@@ -377,16 +459,14 @@ function renderJobs(target, jobs, agent) {
       const button = element('button', cancel ? '取消任务' : '重试任务', cancel ? 'danger' : '');
       button.type = 'button';
       button.onclick = () => perform(async () => {
-        const confirmed = await confirmAction(cancel ? '取消 Agent 任务' : '重试 Agent 任务',
-          cancel ? '是否取消这项任务？' : (await api('route')).mode+'。将重新提交所选范围的最新逐字稿和问题，可能使用云端模型并消耗额度。',
-          cancel ? '确认取消' : '同意并重试', !cancel);
-        if (!confirmed) return;
-        const updated = await api(cancel ? 'cancel' : 'retry', { id: job.job, consent: !cancel });
+        if(cancel && !await confirmAction('取消 Agent 任务','已发送的资料无法撤回。','取消任务'))return;
+        const updated = await api(cancel ? 'cancel' : 'retry', { id: job.job });
         renderJobs('agent-jobs', updated, true);
         feedback(cancel ? '已提交取消请求' : '已重新加入 Agent 队列');
       });
       const buttons = element('div', '', 'job-buttons');
       buttons.append(button);
+      if(!cancel) buttons.append(element('small','重试会使用最新逐字稿和原问题，Agent 可能转发至云端并产生费用。'));
       card.append(buttons);
     }
     panel.append(card);
@@ -422,6 +502,8 @@ async function poll(force = false) {
       }
     }
     await loadDetail();
+    if (!whoPanel.hidden && !whoBusy && !snippets.length && meeting && meeting.state==='录音中' && pollCount%3===0)
+      whoAction(refreshWho);
     if (!stopped) connection('本机服务已连接');
   } catch (error) {
     if (!stopped) {
@@ -465,17 +547,172 @@ function modal(title, message, fields, caption, read, valid) {
   });
 }
 
-function checkField(text) {
-  const label = element('label', '', 'check'), check = element('input');
-  check.type = 'checkbox';
-  label.append(check, element('span', text));
-  return { label, check };
+// Speaker actions use the current local session. Never send a voice vector to the browser.
+const whoPanel = $('speakers');
+let people = [], snippets = [], review = null, whoBusy = false, whoVersion = 0;
+function tellWho(text, bad = false) {
+  $('who-status').textContent = text;
+  $('who-status').classList.toggle('error', bad);
+}
+function dismissReview() {
+  review = null;
+  $('who-review').hidden = true;
+  $('review-list').replaceChildren();
+}
+function hideWho() {
+  whoVersion++;
+  whoPanel.hidden = true;
+  $('speaker-open').setAttribute('aria-expanded', 'false');
+  dismissReview();
+  $('who-name').value = $('who-role').value = '';
+  people = []; snippets = [];
+  $('spoken').replaceChildren(); $('choices').replaceChildren(); $('spoken-text').textContent = '';
+}
+function whoControls() {
+  const state = meeting && meeting.state;
+  const ready = state === '已完成', live = ['录音中','已暂停'].includes(state);
+  $('speaker-open').disabled = stopped || !token || !(ready || live);
+  for(const id of ['rematch','undo-names']) $(id).hidden = !ready;
+  for(const id of ['rematch','undo-names','latest','import-names','apply-names','spoken','who-name','who-role','pick-all'])
+    $(id).disabled = whoBusy;
+  for(const id of ['save-label','save-voice'])
+    $(id).disabled = whoBusy || !(ready || live) || !$('spoken').value || !$('who-name').value.trim();
+  $('apply-names').disabled = whoBusy || !review || !review.selected.size;
+}
+function renderPeople() {
+  const word = $('who-name').value.trim().toLowerCase();
+  const matches = people.filter(p => (p.name+' '+p.role).toLowerCase().includes(word));
+  $('roster-count').textContent = people.length + ' 人';
+  $('choices').replaceChildren();
+  for(const p of matches.slice(0,60)) {
+    const b = element('button',p.name + (p.role?' · '+p.role:''));
+    b.type = 'button';
+    b.setAttribute('aria-pressed',String(p.name===$('who-name').value && p.role===$('who-role').value));
+    b.onclick = () => {
+      if(whoBusy) return;
+      $('who-name').value = p.name; $('who-role').value = p.role || '';
+      renderPeople();whoControls();
+    };
+    $('choices').append(b);
+  }
+  if(!matches.length || matches.length>60)
+    $('choices').append(element('small',matches.length?'输入姓名缩小范围':word?'可直接使用新姓名':'导入名单，或直接填写姓名'));
+}
+function showSnippet() {
+  const row = snippets.find(x => String(x.line)===$('spoken').value);
+  $('spoken-text').textContent = row ? row.text : '转写出第一句后即可标记。';
+  whoControls();
+}
+async function whoAction(fn) {
+  if(whoBusy || stopped || !chosen) return;
+  const seq = whoVersion, id = chosen;
+  const current = () => seq===whoVersion && chosen===id;
+  whoBusy=true;whoControls();tellWho('');
+  try { await fn(id,current); }
+  catch(err) { if(current()) tellWho(err.message,true); else feedback(err.message,true); }
+  finally { whoBusy=false;whoControls(); }
+}
+async function refreshWho(id, current, keep='') {
+  const [roster,rows] = await Promise.all([api('roster'),api('speaker-lines',{id})]);
+  if(!current())return;
+  people=roster;snippets=rows;renderPeople();
+  $('spoken').replaceChildren();
+  const options = document.createDocumentFragment();
+  for(const r of rows.slice().reverse()){
+    const opt = element('option',r.time+'  ·  '+r.who+'　'+r.text.slice(0,48));
+    opt.value = String(r.line);options.append(opt);
+  }
+  $('spoken').append(options);
+  if(keep && rows.some(r=>String(r.line)===keep))$('spoken').value=keep;
+  showSnippet();
+}
+function reloadLabels(id) {
+  if(chosen!==id)return;
+  version++;notesFresh=false;feeds.text=emptyFeed();poll(true);
+}
+$('speaker-open').onclick=()=>{
+  if(!whoPanel.hidden){hideWho();return;}
+  if(whoBusy)return;
+  whoPanel.hidden=false;
+  $('speaker-open').setAttribute('aria-expanded','true');
+  whoAction(refreshWho);
+};
+$('speaker-close').onclick=hideWho;
+$('latest').onclick=()=>whoAction(refreshWho);
+$('spoken').onchange=showSnippet;
+$('who-name').oninput=()=>{renderPeople();whoControls();};
+$('who-role').oninput=renderPeople;
+$('import-names').onclick=()=>$('names-file').click();
+$('names-file').onchange=()=>{
+  const file=$('names-file').files[0];$('names-file').value='';
+  if(!file)return;
+  whoAction(async(id,current)=>{
+    if(file.size>64000)throw new Error('名单较大，请分成每份 64 KB 以内的文件');
+    const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+    if(!current())return;
+    const r=await api('roster-import',{text});
+    await refreshWho(id,current,$('spoken').value);
+    if(current())tellWho('已新增 '+r.added+' 人。点击姓名即可选中。');
+  });
+};
+for(const [key,op] of [['save-label','speaker-label'],['save-voice','speaker-remember']]){
+  $(key).onclick=()=>whoAction(async(id,current)=>{
+    const line=$('spoken').value, name=$('who-name').value.trim(), role=$('who-role').value.trim();
+    const r=await api(op,{id,line,name,role});
+    reloadLabels(id);if(!current())return;
+    dismissReview();$('who-name').value=$('who-role').value='';
+    await refreshWho(id,current,line);
+    if(current())tellWho(r.message || '已标记 '+name);
+  });
+}
+function picked() {
+  if(!review)return;
+  const {selected,changes}=review;
+  $('pick-all').textContent=selected.size===changes.length?'取消全选':'全选';
+  $('apply-names').textContent='应用所选 · '+selected.size;
+  whoControls();
+}
+$('rematch').onclick=()=>whoAction(async(id,current)=>{
+  dismissReview();tellWho('正在本机比对已登记声纹…');
+  const r=await api('speaker-preview',{id});
+  if(!current())return;
+  if(!r.changes.length){tellWho('没有可更新的片段。请先用清晰的单人发言记住声音。');return;}
+  review={...r,selected:new Set()};
+  tellWho(r.changes.length+' 条建议，跳过 '+r.skipped+' 条。点选要更新的发言，仅更改姓名标签。');
+  for(const item of r.changes){
+    const b=element('button');b.type='button';b.setAttribute('aria-pressed','false');
+    b.append(element('small', item.time+'　相似度 '+Number(item.score).toFixed(2)),
+      element('strong',item.before+' → '+item.after),element('span',item.text));
+    b.onclick=()=>{
+      if(whoBusy)return;
+      const selected=review.selected;
+      if(selected.has(item.line))selected.delete(item.line);else selected.add(item.line);
+      b.setAttribute('aria-pressed',String(selected.has(item.line)));picked();
+    };
+    $('review-list').append(b);
+  }
+  $('who-review').hidden=false;picked();$('who-review').scrollIntoView({block:'nearest'});
+});
+$('pick-all').onclick=()=>{
+  const all=review.selected.size!==review.changes.length;
+  review.selected=new Set(all?review.changes.map(r=>r.line):[]);
+  for(const b of $('review-list').children)b.setAttribute('aria-pressed',String(all));
+  picked();
+};
+$('discard-names').onclick=dismissReview;
+for(const [key,undo] of [['apply-names',false],['undo-names',true]]) {
+  $(key).onclick=()=>whoAction(async(id,current)=>{
+    const params=undo?{id}:{id,revision:review.revision,lines:[...review.selected].join(',')};
+    tellWho('正在核对逐字稿…');
+    const r=await api(undo?'speaker-undo':'speaker-apply',params);
+    reloadLabels(id);if(!current())return;
+    dismissReview();await refreshWho(id,current);
+    if(current())tellWho((undo?'已撤销 ':'已更新 ')+r.count+' 条。请重新生成纪要。');
+  });
 }
 
-function confirmAction(title, message, caption, consent = false) {
-  const check = checkField('我已了解资料范围和可能发送至云端的风险');
-  return modal(title, message, consent ? [check.label] : [], caption, () => true,
-    () => !consent || check.check.checked);
+function confirmAction(title, message, caption) {
+  return modal(title, message, [], caption, () => true, () => true);
 }
 
 $('new').onclick = () => perform(async () => {
@@ -483,12 +720,11 @@ $('new').onclick = () => perform(async () => {
   name.id = 'new-title';
   name.maxLength = 80;
   label.htmlFor = name.id;
-  const check = checkField('我已征得参会者同意');
-  const title = await modal('开始录音', '浏览器会打开独立的桌面录音窗口。录音与转写保存在本机。',
-    [label, name, check.label], '开始录音', () => name.value.trim(), () => check.check.checked);
+  const title = await modal('开始录音', '请提前告知参会者。录音和逐字稿保存在本机，关闭页面不会中断录音。',
+    [label, name], '开始录音', () => name.value.trim(), () => true);
   if (title === null) return;
   feedback('正在打开桌面录音窗口…');
-  const data = await api('start', { title, consent: true });
+  const data = await api('start', { title });
   if (!meetings.some(item => item.id === data.id))
     meetings.unshift({ id: data.id, title: title || '新会议', state: data.state });
   selectMeeting(data.id);
@@ -515,41 +751,33 @@ $('minutes').onclick = () => perform(async () => {
   const route = (await api('route')).mode;
   select.options[2].textContent = 'Agent · ' + route;
   if(route!=='由 Skill 领取')select.value='agent';
-  const mode = await modal('整理会议纪要', '规则摘录及缺少有效标注的结果会标为「未处理」。',
-    [label, select], '下一步', () => select.value, () => true);
+  const mode = await modal('整理会议纪要', '规则摘录标为「未处理」。本机 AI 接口或 Agent 可能把本场逐字稿发送至云端并产生费用。',
+    [label, select], '生成纪要', () => select.value, () => true);
   if (!mode) return;
   if (mode === 'agent') {
-    if (!await confirmAction('提交 Agent 纪要', route+'。将提供当前会议逐字稿，不含录音和声纹。Agent 可能使用云端模型并消耗额度。', '同意并加入队列', true)) return;
-    renderJobs('agent-jobs', await api('enqueue', { id, consent: true }), true);
+    renderJobs('agent-jobs', await api('enqueue', { id }), true);
     feedback('纪要已加入 Agent 队列');
   } else {
-    if(mode==='minutes'&&!await confirmAction('使用本机 AI','本机接口可能把本场逐字稿转发到云端，是否继续？','同意并处理',true))return;
-    await api('local', { id, mode, consent:mode==='minutes' });
+    await api('local', { id, mode });
     feedback(mode === 'rules' ? '正在生成规则摘录（未处理）' : '已请求本机 AI，可在任务区查看结果');
   }
 });
 
 $('scope').onchange = () => { $('dates').hidden = $('scope').value !== 'dates'; };
 for (const [id, agent] of [['local-analysis', false], ['agent-analysis', true]]) $(id).onclick = () => perform(async () => {
-  let scope = $('scope').value, range = '全部会议';
+  let scope = $('scope').value;
   const question = $('question').value.trim();
   if (!question) { $('question').focus(); throw new Error('请填写分析问题'); }
   if (scope === 'current') {
     if (!chosen) throw new Error('请先选中一场会议');
     scope = chosen;
-    range = '当前会议（' + $('title').textContent + '）';
   } else if (scope === 'dates') {
     const from = $('from-date').value, to = $('to-date').value;
     if (!from || !to || from > to) throw new Error('请填写有效的日期范围');
     scope = from.replace(/-/g, '') + ':' + to.replace(/-/g, '');
-    range = from + ' 至 ' + to;
   }
-  if (!agent && !await confirmAction('本机 AI 分析', '范围为'+range+'。本机接口可能将所选文字和分析问题转发到云端。','同意并处理',true))return;
-  if (agent && !await confirmAction('提交 Agent 历史分析', (await api('route')).mode+'。范围为' + range +
-      '。将提交其中的会议资料和当前分析问题。Agent 及其模型可能把这些内容发送到云端。',
-      '同意并加入队列', true)) return;
-  if (agent) renderJobs('agent-jobs', await api('enqueue', { scope, question, consent: true }), true);
-  else await api('local', { mode: 'analysis', scope, question, consent:true });
+  if (agent) renderJobs('agent-jobs', await api('enqueue', { scope, question }), true);
+  else await api('local', { mode: 'analysis', scope, question });
   feedback(agent ? '分析已加入 Agent 队列' : '正在本机分析，可在任务区查看进度');
 });
 

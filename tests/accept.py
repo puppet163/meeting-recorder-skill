@@ -22,15 +22,15 @@ def build(name,fn):
 id1,d1=build('第一场 · 样音测试',demo)
 log('raw',read(d1/'逐字稿.txt'))
 assert len(read(d1/'逐字稿.txt'))>20
-run('enroll',id1,1,'样本甲','主持','--consent')
+run('enroll',id1,1,'样本甲','主持')
 id2,d2=build('第二场 · 更换录音片段',demo.with_name('1.wav'))
 log('second',read(d2/'逐字稿.txt'))
 id3,d3=build('第三场 · 合成语音',demo.with_name('synth.wav'))
 log('third',read(d3/'逐字稿.txt')[:350])
 assert "样本甲" not in read(d3/'逐字稿.txt')
 assert run("read","../../bad",expect=2)
-assert run("enroll",id1,1,"A","B",expect=2)
-log("checks: invalid ID and missing consent rejected")
+assert run("enroll",id1,0,"A","B",expect=2)
+log("checks: invalid ID and invalid segment rejected")
 sample='''00:00:03  王莉 · 主持  今天确定采用第二版首页，下周先在内部试用。
 00:00:16  陈亮 · 设计  陈亮负责在周五前提交两套配色方案。
 00:00:31  王莉 · 主持  是否对所有客户开放，下次再议。

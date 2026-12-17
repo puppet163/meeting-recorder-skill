@@ -6,65 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics;
-using System.Text.RegularExpressions;
 
-class Person { public string id,name,role; public float[] voice; }
-class People {
- public static string Folder {get{return Store.Local(Path.Combine(Store.Root,"people"));}}
- public static IEnumerable<Person> All(){
-  foreach(string f in Directory.GetFiles(Folder,"*.json")){
-   Person p=null;try{p=Store.Parse<Person>(Store.Read(f));}catch(Exception){continue;}
-   if(p!=null&&Store.Valid(p.id)&&!String.IsNullOrWhiteSpace(p.name)&&p.voice!=null&&p.voice.Length==192)yield return p;
-  }
- }
- public static string Enroll(string id,int line,string name,string role){
-  if(Store.State(id)!="已完成"||name.Trim()==""||name.Length>40||role.Length>40||Regex.IsMatch(name+role,@"[\r\n\t]"))throw new Exception("请检查姓名、角色和会议状态");
-  Row row=Store.Parse<Row>(File.ReadLines(Store.P(id,"segments.jsonl")).ElementAt(line-1));
-  using(var e=new Speech("声纹")){
-   var a=e.Embed(Pcm.Part(Store.P(id,"录音.wav"),row.ms,row.end));
-   if(a==null)throw new Exception("需要声纹组件和至少一秒清晰人声");
-   var p=new Person{id=Store.Stamp(),name=name.Trim(),role=role.Trim(),voice=a};
-   Store.New(Path.Combine(Folder,p.id+".json"),Store.Json(p));return p.id;
-  }
- }
- public static string Label(Person p){return p.name+(p.role==""?"":" · "+p.role);}
- public static double Sim(float[] x,float[] y){if(x==null||y==null||x.Length!=y.Length)return -1;double d=0;for(int i=0;i<x.Length;i++)d+=x[i]*y[i];return d;}
- List<Person> known=All().ToList();List<float[]> anon=new List<float[]>();
- // Anonymous voices are ephemeral. Do not persist samples or assign an identity to an isolated outlier.
- readonly List<float[]> pending=new List<float[]>();
- static float[] Blend(float[] anchor,float[] v,double weight){
-  var mix=new float[v.Length];double norm=0;
-  for(int i=0;i<mix.Length;i++){mix[i]=(float)(anchor[i]*(1-weight)+v[i]*weight);norm+=mix[i]*mix[i];}
-  if(norm<1e-8)return anchor;
-  double n=Math.Sqrt(norm);for(int i=0;i<mix.Length;i++)mix[i]=(float)(mix[i]/n);
-  return mix;
- }
- public string Who(float[] v,out double score){
-  score=0;if(v==null)return "待确认";
-  var ranks=known.Select(p=>new{person=p,s=Sim(v,p.voice)}).OrderByDescending(t=>t.s).ToList();
-  if(ranks.Count>0){
-   score=Math.Round(ranks[0].s,3);
-   if(score>=0.60&&(ranks.Count==1||score-ranks[1].s>=0.08)){
-    var p=ranks[0].person;return "候选 "+Label(p)+(known.Count(t=>t.name==p.name)>1?" #"+p.id.Substring(p.id.Length-6):"");
-   }
-  }
-  int best=-1;double max=.48;for(int i=0;i<anon.Count;i++){double d=Sim(v,anon[i]);if(d>max){max=d;best=i;}}
-  if(best<0){
-   best=anon.Count;if(best>=100)return "待确认";
-   if(best==0)anon.Add(v);
-   else{
-    int match=-1;double confidence=.60;
-    for(int i=0;i<pending.Count;i++){double d=Sim(v,pending[i]);if(d>=confidence){match=i;confidence=d;}}
-    if(match<0){
-     if(pending.Count>=24)pending.RemoveAt(0);
-     pending.Add(v);return "待确认";
-    }
-    anon.Add(Blend(pending[match],v,.5));pending.RemoveAt(match);
-   }
-  }else if(max>=.60)anon[best]=Blend(anon[best],v,.12);
-  return "发言人 "+(best+1);
- }
-}
 class Meeting {
  public readonly string id;
  public volatile bool paused,stop,rehearse;public volatile int millis,level;public Settings opt;
@@ -81,10 +23,12 @@ class Meeting {
  long total,start;
  double floor,steadyLow,steadyHigh;
  volatile bool warned;
+ WaveWriter recording;
  void Flush(){
   if(active>=MinVoice){
    if(gap>Tail)samples.RemoveRange(samples.Count-gap+Tail,gap-Tail);
    var c=new Cut{ms=(int)(start/16),data=samples.ToArray()};
+   if(recording!=null)recording.Publish();
    if(importing&&!rehearse)queue.Add(c);
    else if(!queue.TryAdd(c)){warned=true;droppedCuts.Add(c.ms);}
   }
@@ -195,14 +139,14 @@ class Meeting {
        var text=e.Decode(ForRecognition(c.data));if(text=="")continue;
        double sim;var who=people.Who(e.Embed(c.data),out sim);
        var r=new Row{ms=c.ms,end=c.ms+c.data.Length/16,who=who,score=sim,src=opt.source,text=text};
-       Store.Append(Store.P(id,"segments.jsonl"),Store.Json(r));Store.Append(Store.P(id,"逐字稿.txt"),r.Display);update(r);
+       Store.Record(id,r);update(r);
        if(trans&&!translations.TryAdd(r))report("翻译积压，已优先保留原文");
       }catch(Exception ex){warned=true;report("部分转写失败 "+ex.Message);}
      }
     },TaskCreationOptions.LongRunning);
-    try{using(var w=new WaveWriter(Store.P(id,"录音.wav"))){if(importing)Import(file,w);else Live(w);Flush();}}
+    try{using(var w=new WaveWriter(Store.P(id,"录音.wav"))){recording=w;if(importing)Import(file,w);else Live(w);Flush();}}
     finally{
-     Store.State(id,"整理中");queue.CompleteAdding();worker.Wait();translations.CompleteAdding();t.Wait();
+     recording=null;Store.State(id,"整理中");queue.CompleteAdding();worker.Wait();translations.CompleteAdding();t.Wait();
      if(droppedCuts.Count>0)File.AppendAllLines(Store.P(id,"待补转.txt"),droppedCuts.Select(Store.Time),Store.Utf);
     }
    }

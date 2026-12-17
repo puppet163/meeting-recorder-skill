@@ -27,12 +27,14 @@ static class MeetingWeb
     sealed class Server
     {
         const int HeaderLimit = 16384;
-        const int BodyLimit = 32768;
+        const int BodyLimit = 262144;
         const int FeedLimit = 65536;
         const int IdleMinutes = 30;
         static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
         static readonly string[] Api = {
             "list", "detail", "notes", "start", "pause", "resume", "stop", "export",
+            "roster", "roster-import", "speaker-lines", "speaker-label", "speaker-remember",
+            "speaker-preview", "speaker-apply", "speaker-undo",
             "route", "local", "local-status", "jobs", "enqueue", "retry", "cancel", "exit"
         };
 
@@ -140,7 +142,8 @@ static class MeetingWeb
                         {
                             if (quitting) throw new Rejection(409, "浏览器服务正在退出");
                             lastRequest = clock.ElapsedMilliseconds;
-                            mutation = op == "start" || op == "pause" || op == "resume" || op == "stop" ||
+                            mutation = op.StartsWith("speaker-",StringComparison.Ordinal) || op=="roster-import" ||
+                                op == "start" || op == "pause" || op == "resume" || op == "stop" ||
                                 op == "export" || op == "local" || op == "enqueue" || op == "retry" || op == "cancel";
                             if (mutation) mutations++;
                         }
@@ -186,6 +189,29 @@ static class MeetingWeb
             string id = Field(body, "id", 120);
             switch (op)
             {
+                case "roster":
+                    return Speakers.Roster().Select(p => new { p.name, p.role }).ToArray();
+                case "roster-import":
+                    return new { added = Speakers.Import(Field(body,"text",64000)) };
+                case "speaker-lines":
+                    return Speakers.Lines(id);
+                case "speaker-label":
+                case "speaker-remember":
+                    int line;
+                    if(!int.TryParse(Field(body,"line",10),out line) || line < 1)
+                        throw new Exception("请选择一段完整发言");
+                    string result=Speakers.Assign(id,line,Field(body,"name",40),Field(body,"role",40),op=="speaker-remember");
+                    return new { message=result };
+                case "speaker-preview":
+                    return Speakers.Preview(id);
+                case "speaker-apply":
+                    string[] selected=Field(body,"lines",64000).Split(',');
+                    int[] ids=new int[selected.Length];
+                    for(int j=0;j<ids.Length;j++)
+                        if(!Int32.TryParse(selected[j],out ids[j])||ids[j]<1)throw new Exception("请选择有效的建议");
+                    return new { count=Speakers.Apply(id,Field(body,"revision",200),ids) };
+                case "speaker-undo":
+                    return new { count=Speakers.Undo(id) };
                 case "route": return new{mode=AgentJobs.Mode()};
                 case "list":
                     return Store.Ids().Select(key => {
@@ -197,7 +223,6 @@ static class MeetingWeb
                     var notes = Store.ReadNotes(id);
                     return new { text = notes.Text, stale = notes.Stale, status = notes.Status };
                 case "start":
-                    RequireConsent(body, "请确认已征得参会者同意");
                     return Start(Field(body, "title", 80));
                 case "pause":
                 case "resume":
@@ -217,16 +242,14 @@ static class MeetingWeb
                 case "local": return QueueLocal(id, body);
                 case "local-status":
                     lock (gate) return local.Select(x => x.Snapshot()).ToArray();
-                case "jobs": return AgentJobs.Web(op, "", "", "", false);
+                case "jobs": return AgentJobs.Web(op, "", "", "");
                 case "enqueue":
-                    RequireConsent(body, "请确认 Agent 的资料范围及可能转云风险");
                     if (id != "") RequireComplete(id);
                     return AgentJobs.Web(op, id, id == "" ? Scope(body) : "",
-                        id == "" ? Question(body) : "", true);
+                        id == "" ? Question(body) : "");
                 case "retry":
-                    RequireConsent(body, "请再次确认 Agent 可能将所选资料转云");
-                    return AgentJobs.Web(op, JobId(id), "", "", true);
-                case "cancel": return AgentJobs.Web(op, JobId(id), "", "", false);
+                    return AgentJobs.Web(op, JobId(id), "", "");
+                case "cancel": return AgentJobs.Web(op, JobId(id), "", "");
                 default: throw new Rejection(404, "接口不存在");
             }
         }
@@ -330,6 +353,24 @@ static class MeetingWeb
             return new { id = id, title = title, state = state, seconds = seconds, peaks = peaks, lines = lines };
         }
 
+        // Live appends keep the file identity. Relabeling atomically replaces it,
+        // so other tabs must discard their old byte offsets even for equal-length names.
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct FileIdentity {
+            public uint attributes, creationLow, creationHigh, accessLow, accessHigh,
+                writeLow, writeHigh, volume, sizeHigh, sizeLow, links, indexHigh, indexLow;
+        }
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, out FileIdentity info);
+
+        static string LiveRevision(FileStream stream, string path)
+        {
+            FileIdentity info;
+            return GetFileInformationByHandle(stream.SafeFileHandle, out info)
+                ? info.indexHigh.ToString("x8") + info.indexLow.ToString("x8")
+                : File.GetLastWriteTimeUtc(path).Ticks.ToString(CultureInfo.InvariantCulture);
+        }
+
         static object Feed(string id, string name, long offset, string previous, bool stable)
         {
             string path = Store.P(id, name);
@@ -337,7 +378,7 @@ static class MeetingWeb
             using (var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             {
                 long length = stream.Length;
-                string revision = stable ? File.GetLastWriteTimeUtc(path).Ticks.ToString(CultureInfo.InvariantCulture) : "";
+                string revision = stable ? File.GetLastWriteTimeUtc(path).Ticks.ToString(CultureInfo.InvariantCulture) : LiveRevision(stream,path);
                 bool reset = offset > length || (offset != 0 && previous != revision);
                 if (reset) offset = 0;
                 stream.Position = offset;
@@ -374,7 +415,6 @@ static class MeetingWeb
         object QueueLocal(string id, Dictionary<string, object> body)
         {
             string mode = Field(body, "mode", 8);
-            if(mode!="rules")RequireConsent(body,"请先确认本机 AI 的数据处理方式");
             string scope = "", question = "";
             if (mode == "analysis") { scope = Scope(body); question = Question(body); }
             else if (mode == "minutes" || mode == "rules") RequireComplete(id);
@@ -451,13 +491,6 @@ static class MeetingWeb
                                ch >= '0' && ch <= '9' || ch == '-' || ch == '_')))
                 throw new Exception("任务编号无效");
             return id;
-        }
-
-        static void RequireConsent(Dictionary<string, object> body, string message)
-        {
-            object value;
-            if (!body.TryGetValue("consent", out value) || !Object.Equals(value, true))
-                throw new Rejection(403, message);
         }
 
         static string Secret()

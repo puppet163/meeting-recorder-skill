@@ -39,9 +39,16 @@ class Pcm {
   }
  }
  public static float[] Part(string path,int ms,int end){
-  using(var f=File.OpenRead(path))using(var r=new BinaryReader(f)){
-   f.Position=44+32L*ms;int n=(int)Math.Min(Math.Min((f.Length-f.Position)/2,16000*20),(end-ms)*16L);
-   if(n<14400)throw new Exception("请选择至少一秒的清晰发言");var a=new float[n];for(int i=0;i<n;i++)a[i]=r.ReadInt16()/32768f;return a;
+  using(var f=new FileStream(Store.Local(path),FileMode.Open,FileAccess.Read,FileShare.ReadWrite))using(var r=new BinaryReader(f)){
+   if(ms<0||end<=ms||f.Length<44)throw new InvalidOperationException("录音片段无效");
+   if(r.ReadUInt32()!=0x46464952)throw new InvalidOperationException("录音不是 WAV");
+   r.ReadUInt32();
+   if(r.ReadUInt32()!=0x45564157||r.ReadUInt32()!=0x20746d66||r.ReadInt32()!=16||
+      r.ReadInt32()!=65537||r.ReadInt32()!=16000||r.ReadInt32()!=32000||
+      r.ReadInt16()!=2||r.ReadInt16()!=16||r.ReadUInt32()!=0x61746164)throw new InvalidOperationException("录音格式不支持声纹定位");
+   if(f.Length<44+32L*end)throw new InvalidOperationException("这一段录音尚未完整写入");
+   f.Position=44+32L*ms;int n=(int)Math.Min(16000*20,(end-(long)ms)*16);
+   if(n<14400)throw new InvalidOperationException("请选择至少一秒的清晰发言");var a=new float[n];for(int i=0;i<n;i++)a[i]=r.ReadInt16()/32768f;return a;
   }
  }
 }
@@ -56,6 +63,7 @@ class WaveWriter:IDisposable{
   byte[] b=new byte[a.Length*2];for(int i=0;i<a.Length;i++){short v=(short)(a[i]*32767);b[i*2]=(byte)v;b[i*2+1]=(byte)(v>>8);}w.Write(b);count+=b.Length;
   if(count-last>=64000)Sync();
  }
+ public void Publish(){if(count!=last)Sync();}
  void Sync(){w.Seek(4,SeekOrigin.Begin);w.Write(36+count);w.Seek(40,SeekOrigin.Begin);w.Write(count);w.Seek(0,SeekOrigin.End);w.Flush();last=count;}
  public void Dispose(){Sync();w.Dispose();}
 }

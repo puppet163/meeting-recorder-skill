@@ -36,8 +36,8 @@ async function test(){
   let url=await launch();
   await call('list',{},403,{'X-Meeting-Token':'bad'});
   await call('list',{},403,{Origin:'http://example.invalid'});
-  await call('enqueue',{id},403);
-  await call('start',{},403);
+  await call('enqueue',{id},403,{'X-Meeting-Token':'bad'});
+  await call('start',{},403,{'X-Meeting-Token':'bad'});
   let p=await b.newPage({viewport:{width:1280,height:850}});p.setDefaultTimeout(7000);
   let errors=[];p.on('pageerror',e=>errors.push(e.name));await p.goto(url);await p.locator('#minutes:enabled').waitFor();
   assert(!p.url().includes('#'));await p.reload();await p.locator('#minutes:enabled').waitFor();
@@ -48,11 +48,10 @@ async function test(){
    if(w===1280||w===390)await p.screenshot({path:path.join(root,'web-'+w+'.jpg'),quality:88,fullPage:true});
    assert(dw<=w,'overflow '+w+' '+dw);
   }
-  console.log('PASS auth, consent, reload, responsive');
+  console.log('PASS auth, notices, reload, responsive');
   await p.setViewportSize({width:1280,height:850});
   await p.click('#minutes');await p.selectOption('#minutes-mode','agent');await p.click('#dialog-ok');
-  await p.waitForSelector('#dialog input[type=checkbox]');
-  assert(await p.isDisabled('#dialog-ok'));await p.check('#dialog input[type=checkbox]');await p.click('#dialog-ok');
+  assert.equal(await p.locator('#dialog input[type=checkbox]').count(),0);
   await p.waitForSelector('#agent-jobs article');let [j]=await call('jobs');assert.equal(j.id,id);
   if(mode==='manual'){
     await call('exit');await delay(500);url=await launch();await p.goto(url);
@@ -63,7 +62,7 @@ async function test(){
     let e=cli(['agent','evidence',j.job,id],key);assert.equal(e.lines.length,3);
     cli(['agent','renew',j.job],key);
     await call('cancel',{id:j.job});cli(['agent','complete',j.job],{...key,marks:[]},false);
-    await call('retry',{id:j.job,consent:true});
+    await call('retry',{id:j.job});
     let next=cli(['agent','claim',j.job]);assert.notEqual(next.lease,key.lease);
     cli(['agent','complete',j.job],{...key,marks:[]},false);
     cli(['agent','complete',j.job],{lease:next.lease,marks:[{line:2,kind:'任务',quote:'陈亮负责在周五前提交两套配色方案。',owner:'陈亮',due:'周五前'}]});
@@ -80,7 +79,7 @@ async function test(){
   await p.click('button[data-tab=notes]');await p.waitForFunction(()=>document.querySelector('#content').textContent.includes('周五前'));
   for(let format of ['docx','pdf','html']){await p.click('button[data-format='+format+']');await delay(500);assert(fs.readdirSync(path.join(root,'meetings',id)).some(f=>f.endsWith('.'+format)))}
   if(mode==='manual'){
-    let a=(await call('enqueue',{scope:'all',question:'讨论了什么？',consent:true}))[0],t=cli(['agent','claim',a.job]);
+    let a=(await call('enqueue',{scope:'all',question:'讨论了什么？'}))[0],t=cli(['agent','claim',a.job]);
     assert.equal(t.meetings.length,2);
     cli(['agent','complete',a.job],{lease:t.lease,report:'测试报告 <img src=x onerror=alert(1)>'});
     await p.waitForFunction(()=>document.querySelector('#agent-jobs').textContent.includes('测试报告'));
@@ -91,10 +90,10 @@ async function test(){
     assert.equal(rules.state,'已完成');assert.equal(rules.message,'未处理');
     assert.equal((await call('notes',{id})).status,'未处理');
     assert(path.basename((await call('export',{id,format:'html'})).path).startsWith('未处理-'));
-    const fallback=(await call('enqueue',{id:id2,consent:true}))[0], fallbackTicket=cli(['agent','claim',fallback.job]);
+    const fallback=(await call('enqueue',{id:id2}))[0], fallbackTicket=cli(['agent','claim',fallback.job]);
     const fallbackResult=cli(['agent','complete',fallback.job],{lease:fallbackTicket.lease,marks:[]});
     assert.equal(fallbackResult.message,'未处理');assert(fallbackResult.result.startsWith('未处理'));
-    const j2=(await call('enqueue',{id,consent:true}))[0];
+    const j2=(await call('enqueue',{id}))[0];
     fs.appendFileSync(path.join(root,'meetings',id,'逐字稿.txt'),'00:00:40  发言人 1  新增校订内容。');
     cli(['agent','claim',j2.job],null,false);
     assert.equal((await call('jobs'))[0].state,'失败');

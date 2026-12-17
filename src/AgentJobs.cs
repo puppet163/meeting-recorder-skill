@@ -169,7 +169,7 @@ static partial class AgentJobs
             .Select(number => View(Refresh(number))).ToArray();
     }
 
-    public static object Web(string op, string id, string scope, string question, bool consent)
+    public static object Web(string op, string id, string scope, string question)
     {
         try
         {
@@ -177,13 +177,11 @@ static partial class AgentJobs
             {
                 case "jobs": return Recent();
                 case "enqueue":
-                    if (!consent) throw new Exception("请先确认允许 Agent 处理本任务");
                     var job = Enqueue(id, scope, question);
                     Start();
                     return new[] { View(job) };
                 case "cancel": return new[] { Change(id, false) };
                 case "retry":
-                    if (!consent) throw new Exception("请先确认允许 Agent 重试本任务");
                     var changed = Change(id, true);
                     Start();
                     return new[] { changed };

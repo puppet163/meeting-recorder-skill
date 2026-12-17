@@ -25,7 +25,7 @@ static class Program{
     case "web-open":Store.Tell(new{url=WebLaunch.Open()});break;
     case "agent":AgentJobs.Cli(a);break;
     case "models":Models.Cli(a);break;
-    case "doctor":using(var e=new Speech(Models.Resolve(Store.Load().engine)))Store.Tell(new{engine=e.name,voice=e.CanVoice,root=Store.Root,models=Store.Models,api=Store.Load().port>0,version="0.3.0"});break;
+    case "doctor":using(var e=new Speech(Models.Resolve(Store.Load().engine)))Store.Tell(new{engine=e.name,voice=e.CanVoice,root=Store.Root,models=Store.Models,api=Store.Load().port>0,version="0.4.0"});break;
     case "list":foreach(var s in Store.Ids())try{Store.Tell(new{id=s,title=Store.Title(s),state=Store.State(s)});}catch{Store.Tell(new{id=s,state="不可读"});}break;
     case "import":
      var file=Store.Local(id);if(!File.Exists(file))throw new Exception("本机 WAV 不存在");
@@ -59,14 +59,44 @@ static class Program{
     case "analyze":if(arg=="")throw new Exception("请指定范围和分析问题");Store.Tell(new{path=LocalAI.Analyze(id,arg,Store.Load())});break;
     case "export":
      Store.Tell(new{path=arg=="html"?Minutes.Html(id):Store.Export(id,arg)});break;
+    case "roster":
+     if(a.Length!=1)throw new Exception("用法：roster");
+     foreach(var p in Speakers.Roster())Store.Tell(new{p.id,p.name,p.role});break;
+    case "roster-import":
+     if(a.Length!=2)throw new Exception("请指定一个本机 UTF-8 名单文件");
+     string roster=Store.Local(id);
+     if(!File.Exists(roster))throw new Exception("找不到本机名单文件");
+     string rosterText;
+     try{rosterText=new UTF8Encoding(false,true).GetString(File.ReadAllBytes(roster));}
+     catch(DecoderFallbackException){throw new Exception("请将名单保存为 UTF-8 后再导入");}
+     Store.Tell(new{added=Speakers.Import(rosterText)});break;
+    case "speaker-lines":
+     if(a.Length!=2)throw new Exception("请指定会议编号");
+     foreach(var row in Speakers.Lines(id))Store.Tell(row);break;
+    case "assign":
+     if(a.Length!=5&&(a.Length!=6||a[5]!="--remember"))throw new Exception("请指定会议编号、段号、姓名和角色。同时记住声音请加 --remember");
+     Store.Tell(new{message=Speakers.Assign(id,Number(arg),a[3],a[4],a.Length==6)});break;
+    case "rematch":
+     if(a.Length!=2)throw new Exception("请指定要重匹配的会议编号");
+     Store.Tell(Speakers.Preview(id));break;
+    case "rematch-apply":
+     if(a.Length!=4)throw new Exception("请指定会议编号、预览版本和逗号分隔的段号");
+     Store.Tell(new{applied=Speakers.Apply(id,arg,a[3].Split(',').Select(Number).ToArray())});break;
+    case "rematch-undo":
+     if(a.Length!=2)throw new Exception("请指定要撤销重匹配的会议编号");
+     Store.Tell(new{undone=Speakers.Undo(id)});break;
+    case "version":Store.Tell(new{version="0.4.0"});break;
     case "enroll":
-     if(a.Length!=6||a[5]!="--consent")throw new Exception("登记前需本人同意，指定会议编号、段号、姓名、角色、--consent");
-     Store.Tell(new{profile=People.Enroll(id,Int32.Parse(arg),a[3],a[4])});break;
+     if(a.Length!=5&&(a.Length!=6||a[5]!="--consent"))throw new Exception("请指定会议编号、段号、姓名、角色");
+     Store.Tell(new{profile=People.Enroll(id,Number(arg),a[3],a[4])});break;
     case "people":foreach(var p in People.All())Store.Tell(new{p.id,p.name,p.role});break;
-    case "help":Console.WriteLine("doctor | models list/recommend SCENE/check ID/use ID/rollback | web-open | web | agent list/claim/evidence/complete/fail/renew/configure | list | start [标题] [--model ID] | status/pause/resume/stop 编号 | import WAV [标题] [--model ID] | evidence 编号 [行] | read 编号 | batch 范围 [检索词] | notes 编号 [local] | save-notes 编号 < JSON | analyze 范围 问题 | export 编号 docx/pdf/html | people | enroll 编号 行 姓名 角色 --consent");break;
+    case "help":Console.WriteLine("doctor | models list/recommend SCENE/check ID/use ID/rollback | web-open | web | agent list/claim/evidence/complete/fail/renew/configure | list | start [标题] [--model ID] | status/pause/resume/stop 编号 | import WAV [标题] [--model ID] | evidence 编号 [行] | read 编号 | batch 范围 [检索词] | notes 编号 [local] | save-notes 编号 < JSON | analyze 范围 问题 | export 编号 docx/pdf/html | roster | roster-import 本机名单 | speaker-lines 编号 | assign 编号 段号 姓名 角色 [--remember] | rematch 编号 | rematch-apply 编号 revision 段号,段号 | rematch-undo 编号 | people | enroll 编号 段号 姓名 角色");break;
     default:throw new Exception("未知指令，输入 help 查看");
    }return 0;
   }catch(Exception e){if(a.Length==0)MessageBox.Show(e.GetBaseException().Message,"无法启动");else Store.Tell(new{error=e.GetBaseException().Message});return 2;}
+ }
+ static int Number(string value){
+  int line;if(!Int32.TryParse(value,out line)||line<1)throw new Exception("段号应为从 1 开始的整数");return line;
  }
  static HashSet<string> seen=new HashSet<string>();
  public static void Poll(Meeting m){

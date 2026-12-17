@@ -43,11 +43,73 @@ public static class Store {
  public static UTF8Encoding Utf=new UTF8Encoding(false);
  public static string Json(object o){return new JavaScriptSerializer{MaxJsonLength=16777216}.Serialize(o);}
  public static T Parse<T>(string s){return new JavaScriptSerializer{MaxJsonLength=16777216}.Deserialize<T>(s);}
- public static string Read(string p){return File.ReadAllText(Local(p),Utf);}
+ internal static string Digest(string value){
+  using(var sha=System.Security.Cryptography.SHA256.Create())return Convert.ToBase64String(sha.ComputeHash(Utf.GetBytes(value)));
+ }
+ internal static T Locked<T>(string path,Func<T> action){
+  string key=Digest(Local(path).ToUpperInvariant()).Replace('/','_');
+  using(var gate=new Mutex(false,@"Local\MeetingRecorder_"+key)){
+   try{gate.WaitOne();}catch(AbandonedMutexException){}
+   try{return action();}finally{gate.ReleaseMutex();}
+  }
+ }
+ internal static T Sharing<T>(Func<T> action){
+  for(int attempt=0;;attempt++){
+   try{return action();}
+   catch(IOException e){
+    int code=e.HResult&65535;
+    if(attempt>=30||(code!=32&&code!=33))throw;
+    Thread.Sleep(10);
+   }
+  }
+ }
+ internal static FileStream OpenRead(string p){
+  return new FileStream(Local(p),FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+ }
+ public static string Read(string p){
+  using(var f=OpenRead(p))using(var r=new StreamReader(f,Utf))return r.ReadToEnd();
+ }
  public static void New(string p,string s){using(var f=new FileStream(Local(p),FileMode.CreateNew,FileAccess.Write,FileShare.Read))using(var w=new StreamWriter(f,Utf))w.Write(s);}
- public static void Save(string p,string s){
-  Local(p);string tmp=p+"."+Guid.NewGuid().ToString("N")+".part";New(tmp,s);
-  if(File.Exists(p))File.Replace(tmp,p,null);else File.Move(tmp,p);
+ public static void Save(string p,string s){Save(p,s,null);}
+ internal static void Save(string p,string s,string backup){
+  Local(p);if(backup!=null)Local(backup);
+  string tmp=p+"."+Guid.NewGuid().ToString("N")+".part";New(tmp,s);
+  Sharing(()=>{
+   if(File.Exists(p))File.Replace(tmp,p,backup);else File.Move(tmp,p);
+   return true;
+  });
+ }
+ internal static void Restore(string p,string source,string backup){
+  string tmp=Local(p+"."+Guid.NewGuid().ToString("N")+".part");
+  File.Copy(Local(source),tmp);
+  File.SetLastWriteTimeUtc(tmp,DateTime.UtcNow);
+  Sharing(()=>{File.Replace(tmp,Local(p),Local(backup));return true;});
+ }
+ static FileStream OpenAppend(string p){
+  return Sharing(()=>new FileStream(p,FileMode.Open,FileAccess.ReadWrite,FileShare.Read|FileShare.Delete));
+ }
+ static void AppendLine(FileStream f,long originalLength,string s){
+  if(originalLength>0){
+   f.Position=originalLength-1;
+   if(f.ReadByte()!='\n')f.WriteByte((byte)'\n');
+  }
+  byte[] bytes=Utf.GetBytes(s+"\r\n");f.Write(bytes,0,bytes.Length);
+ }
+ internal static void Record(string id,Row row){
+  string script=P(id,"逐字稿.txt"),segments=P(id,"segments.jsonl");
+  string json=Json(row);
+  Locked(script,()=>{
+   using(var raw=OpenAppend(segments))using(var text=OpenAppend(script)){
+    long rawLength=raw.Length,textLength=text.Length;
+    try{
+     AppendLine(raw,rawLength,json);raw.Flush();
+     AppendLine(text,textLength,row.Display);text.Flush();
+    }catch{
+     text.SetLength(textLength);raw.SetLength(rawLength);throw;
+    }
+   }
+   return true;
+  });
  }
  public static void Append(string p,string s){File.AppendAllText(Local(p),s+"\r\n",Utf);}
  public static string Time(int ms){return String.Format("{0:00}:{1:00}:{2:00}",ms/3600000,ms/60000%60,ms/1000%60);}
@@ -98,7 +160,7 @@ public static class Store {
  public static Settings Load(){return File.Exists(Config)?Parse<Settings>(Read(Config)):new Settings();}
  public static void Init(){Directory.CreateDirectory(Local(Base));Directory.CreateDirectory(Local(Path.Combine(Root,"people")));Directory.CreateDirectory(Local(Models));}
  public static IEnumerable<string> Blocks(string id,int len){
-  var b=new StringBuilder();using(var f=new StreamReader(P(id,"逐字稿.txt"),Utf)){
+  var b=new StringBuilder();using(var f=new StreamReader(OpenRead(P(id,"逐字稿.txt")),Utf)){
    string x;while((x=f.ReadLine())!=null){int k=0;do{int n=Math.Min(len-b.Length,x.Length-k);b.Append(x,k,n);k+=n;if(b.Length>=len){yield return b.ToString();b.Clear();}}while(k<x.Length);b.AppendLine();if(b.Length>=len){yield return b.ToString();b.Clear();}}
   }if(b.Length>0)yield return b.ToString();
  }

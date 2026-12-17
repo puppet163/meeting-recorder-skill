@@ -29,3 +29,14 @@ For `tests/accept.py`, supply the Chinese model archive's 0.wav and 1.wav, plus 
 py -3 tests\accept.py $cli .\verify-accept .\fixtures\0.wav
 py -3 tests\reconnect.py $cli .\verify-reconnect .\fixtures\long.wav
 ```
+
+## 发言人回归
+
+仅使用独立测试目录与非敏感清晰单人样音。第一项的样音目录需有 0.wav 和装好声纹组件的 offline 子目录。第二项使用本机 Playwright 和 Chromium，可指定 PW_MODULE 和 PW_CHROME，并设置 MEETING_MODELS。
+
+~~~text
+py -3 tests/speakers.py meeting.exe 新目录一 样音目录
+node tests/speaker-web.cjs meeting.exe 新目录二 样音绝对路径
+~~~
+
+检查同名不同角色、录音中登记、前后端并发、暂停中登记、手改保护、旧版本失效、选择性改名、撤销和过期纪要。样音演练不能代替物理麦克风和真实多人的准确率测试。
