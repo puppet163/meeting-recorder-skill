@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会议录音助手</title>
+<style nonce="__WEB_NONCE__">
+:root{color-scheme:light;--ink:#2e2938;--muted:#6e6579;--plum:#614b79;--plum-dark:#4c3862;--mint:#2c695a;--paper:#fffefa;--line:#e6dfe9;--sidebar:#f5f2f7;--danger:#963e49}
+*{box-sizing:border-box}
+body{margin:0;background:#f7f5f7;color:var(--ink);font:15px/1.55 "Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 14px;cursor:pointer;min-height:40px}
+button:hover:enabled{border-color:#aa96b9;background:#f4eef7}
+button:disabled{opacity:.48;cursor:default}
+button.primary{background:var(--plum);color:#fff;border-color:var(--plum);font-weight:600}
+button.primary:hover:enabled{background:var(--plum-dark)}
+button.danger{color:var(--danger)}
+button.quiet{background:transparent;color:var(--muted)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,pre:focus-visible{outline:2px solid #806395;outline-offset:3px}
+input,select,textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:#fff}
+select{padding-right:28px}
+textarea{min-height:95px;resize:vertical}
+[hidden]{display:none!important}
+.shell{max-width:1320px;min-height:100vh;margin:auto;display:grid;grid-template-columns:248px minmax(0,1fr);background:var(--paper);border-inline:1px solid var(--line)}
+.sidebar{background:var(--sidebar);border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;gap:15px;min-width:0}
+.brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;margin-bottom:9px}
+.mark{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--plum);flex:none}
+.mark svg{width:22px;height:21px}
+.sidebar .primary,.sidebar .quiet{width:100%}
+.sidebar label{display:block;margin:5px 0 6px;color:var(--muted);font-size:13px}
+.meetings{display:flex;flex-direction:column;gap:4px;max-height:58vh;overflow:auto}
+.meetings button{border-color:transparent;background:transparent;text-align:left;width:100%;min-width:0;padding:9px 10px}
+.meetings button[aria-current="true"]{background:#e9e1ef;color:var(--plum-dark);border-color:#e0d5e8}
+.meetings strong,.meetings small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meetings small{font-size:12px;color:var(--muted);margin-top:3px}
+.main{min-width:0;padding:26px clamp(20px,4vw,55px) 42px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:19px;border-bottom:1px solid var(--line)}
+.connection{display:flex;align-items:center;gap:7px;color:var(--mint);font-size:13px}
+.connection::before,.dot{width:8px;height:8px;border-radius:50%;background:#55947f;content:"";flex:none}
+.connection.off{color:var(--danger)}
+.connection.off::before,.dot.live{background:#af4a57}
+.actions,.strip,.tabs,.export,.dialog-buttons,.job-buttons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.heading{display:flex;justify-content:space-between;gap:15px;align-items:flex-end;margin:24px 0 17px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(23px,4vw,33px);line-height:1.25;overflow-wrap:anywhere}
+h2{font-size:21px}
+h3{font-size:16px}
+small,.muted{color:var(--muted)}
+.heading p{font-size:13px;margin-top:7px;color:var(--muted)}
+.strip{background:linear-gradient(110deg,#f4edf8,#f8f6fa 55%,#edf6f2);border:1px solid #ebe2ed;border-radius:15px;padding:14px 16px;gap:13px}
+.timer{display:flex;align-items:center;gap:8px;color:var(--plum-dark);font-weight:700;font-size:19px;font-variant-numeric:tabular-nums}
+canvas{width:100%;height:42px;min-width:72px;flex:1;display:block}
+.strip .actions{flex:none}
+.tabs{margin-top:17px;border-bottom:1px solid var(--line);gap:17px}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--muted);padding-inline:7px}
+.tabs button[aria-pressed="true"]{border-bottom-color:#84619c;color:var(--plum-dark);font-weight:700}
+.viewer{min-height:240px;max-height:56vh;overflow:auto;padding:18px 0}
+pre{font:inherit;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+pre.muted{padding:15px 0}
+#content[data-tab="notes"]{background:#f8f5fa;border:1px solid #ebe3ef;border-radius:12px;padding:16px 19px}
+.export{border-top:1px solid var(--line);padding-top:14px}
+.export span{color:var(--muted);margin-right:6px;font-size:13px}
+.feedback{padding:9px 12px;margin-top:12px;border-radius:8px;background:#eef5f1;color:#235b4e;white-space:pre-wrap;overflow-wrap:anywhere}
+.feedback.error{color:#7d2934;background:#faedf0}
+.workspace{margin-top:25px}
+.panel{margin:0 0 15px;border:1px solid var(--line);background:#fff;border-radius:14px;padding:clamp(14px,3vw,23px)}
+.panel h2{margin-bottom:12px}
+.panel h3{margin-bottom:6px}
+.panel label,.form label{display:block;margin:10px 0 6px;color:var(--muted);font-size:13px}
+.panel .actions{margin-top:12px}
+.modal{border:1px solid #d9cde1;border-radius:16px;padding:22px;width:min(92vw,470px);color:var(--ink);background:var(--paper)}
+.modal::backdrop{background:#2d1e3b66}
+.modal p{margin:11px 0;color:var(--muted)}
+.dialog-buttons{justify-content:flex-end;margin-top:19px}
+.check{display:flex;gap:9px;align-items:flex-start;margin-top:14px}
+.check input{width:auto;margin-top:6px}
+.job{border-top:1px solid var(--line);padding:12px 0}
+.job-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.job-state{font-size:12px;background:#eee8f4;color:var(--plum-dark);border-radius:12px;padding:2px 8px}
+.job p{margin:5px 0;color:var(--muted);overflow-wrap:anywhere}
+.job details{margin:7px 0}
+.job summary{cursor:pointer;color:var(--plum-dark)}
+.job pre{margin:8px 0 0;padding:10px 12px;background:#f6f4f8;border-radius:8px;max-height:330px;overflow:auto}
+.job-buttons{margin-top:8px}
+.job-buttons button{min-height:36px;padding:5px 12px}
+@media(max-width:740px){
+ .shell{display:block;border:0}
+ .sidebar{padding:14px 16px;gap:9px;border-right:0;border-bottom:1px solid var(--line)}
+ .brand{margin:0}
+ .sidebar .primary,.sidebar .quiet{width:auto;align-self:flex-start}
+ .meetings{flex-direction:row;max-height:none;padding:1px 2px 4px;gap:5px}
+ .meetings button{width:158px;flex:none;background:#fff;border-color:var(--line)}
+ .main{padding:13px 16px 28px}
+ .heading{align-items:flex-start;flex-direction:column;margin:17px 0 13px}
+ .top{padding-bottom:11px}
+ .viewer{min-height:150px;max-height:50vh}
+ .strip{padding:10px;gap:9px}
+ .strip .actions{width:100%}
+ .tabs{gap:12px}
+ button{min-height:42px}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" aria-label="会议导航">
+    <div class="brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 22"><path d="M2 9v4m5-8v12m5-16v20m5-15v10m5-7v4" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg></span>会议录音助手</div>
+    <button class="primary" type="button" id="new">＋ 开始录音</button>
+    <div>
+      <label for="search">会议记录</label>
+      <input id="search" type="search" placeholder="搜索标题" maxlength="80">
+    </div>
+    <div class="meetings" id="meetings"></div>
+  </aside>
+  <main class="main">
+    <header class="top">
+      <span class="connection" id="connection" role="status">正在连接本机</span>
+      <button class="quiet danger" type="button" id="exit">退出浏览器服务</button>
+    </header>
+    <p id="feedback" class="feedback" role="status" hidden></p>
+    <section id="meeting-view" aria-labelledby="title">
+      <div class="heading">
+        <div><h1 id="title">会议工作台</h1><p id="meeting-info">选中一场会议查看字幕和纪要</p></div>
+        <button class="primary" type="button" id="minutes" disabled>整理纪要</button>
+      </div>
+      <div class="strip">
+        <div class="timer"><span class="dot" id="record-dot"></span><span id="clock">00:00:00</span></div>
+        <canvas id="wave" width="580" height="42" aria-label="录音波形" role="img"></canvas>
+        <div class="actions" id="controls" hidden>
+          <button type="button" id="pause">暂停</button>
+          <button type="button" id="resume" hidden>继续</button>
+          <button type="button" id="stop" class="danger">结束录音</button>
+        </div>
+      </div>
+      <nav class="tabs" aria-label="会议内容">
+        <button type="button" data-tab="text" aria-pressed="true">逐字稿</button>
+        <button type="button" data-tab="translation" aria-pressed="false">译文</button>
+        <button type="button" data-tab="notes" aria-pressed="false">纪要</button>
+      </nav>
+      <div class="viewer" id="viewer"><pre id="content" class="muted" tabindex="0">开始录音后，转写内容会显示在这里。</pre></div>
+      <div class="export">
+        <span>导出到本机</span>
+        <button type="button" data-format="docx" disabled>Word</button>
+        <button type="button" data-format="pdf" disabled>PDF</button>
+        <button type="button" data-format="html" disabled>HTML</button>
+      </div>
+    </section>
+    <section class="workspace" aria-label="分析与任务">
+      <div class="panel">
+        <h2>历史会议分析</h2>
+        <label for="scope">会议范围</label>
+        <select id="scope"><option value="current">当前会议</option><option value="all">全部会议</option><option value="dates">按日期范围</option></select>
+        <div id="dates" hidden>
+          <label for="from-date">开始日期</label><input id="from-date" type="date">
+          <label for="to-date">结束日期</label><input id="to-date" type="date">
+        </div>
+        <label for="question">分析问题</label>
+        <textarea id="question" maxlength="2000" placeholder="例如，哪些事项多次被提起但仍未解决？"></textarea>
+        <div class="actions">
+          <button class="primary" type="button" id="local-analysis">用本机 AI 分析</button>
+          <button type="button" id="agent-analysis">加入 Agent 队列</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>任务与结果</h2>
+        <div id="local-jobs"></div>
+        <div id="agent-jobs"></div>
+      </div>
+    </section>
+  </main>
+</div>
+<dialog class="modal" id="dialog" aria-labelledby="dialog-title">
+  <h2 id="dialog-title"></h2>
+  <p id="dialog-text"></p>
+  <div class="form" id="dialog-fields"></div>
+  <div class="dialog-buttons">
+    <button type="button" id="dialog-cancel">返回</button>
+    <button type="button" class="primary" id="dialog-ok">确认</button>
+  </div>
+</dialog>
+<script nonce="__WEB_NONCE__">
+'use strict';
+const $ = id => document.getElementById(id);
+const tabs = Array.from(document.querySelectorAll('nav [data-tab]'));
+const exports = Array.from(document.querySelectorAll('[data-format]'));
+const storageKey = 'meeting-web-token';
+let token = '', chosen = '', tab = 'text', meetings = [], meeting = null, version = 0;
+let stopped = false, polling = false, pollCount = 0, actionPending = false, controlPending = null;
+let notesFresh = false;
+const emptyFeed = () => ({ text: '', offset: 0, revision: '' });
+let feeds = { text: emptyFeed(), translation: emptyFeed(), notes: emptyFeed() };
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function feedback(message, error = false) {
+  $('feedback').textContent = message;
+  $('feedback').classList.toggle('error', error);
+  $('feedback').hidden = !message;
+}
+
+function connection(text, offline = false) {
+  $('connection').textContent = text;
+  $('connection').classList.toggle('off', offline);
+}
+
+async function api(op, body = {}) {
+  if (!token || stopped) throw new Error('请使用终端输出的新启动链接');
+  let response;
+  try {
+    response = await fetch('/api/' + op, {
+      method: 'POST', credentials: 'omit', redirect: 'error', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'X-Meeting-Token': token },
+      body: JSON.stringify(body)
+    });
+  } catch {
+    const error = new Error('无法连接本机服务，请检查启动窗口');
+    error.offline = true;
+    throw error;
+  }
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(data.error || '请求未完成');
+    error.offline = response.status === 403 && data.error && data.error.includes('会话');
+    throw error;
+  }
+  return data;
+}
+
+function dateLabel(id) {
+  return id.slice(4, 6) + ' 月 ' + id.slice(6, 8) + ' 日 ' + id.slice(9, 11) + ':' + id.slice(11, 13);
+}
+
+function renderList() {
+  const panel = $('meetings');
+  const search = $('search').value.trim().toLowerCase();
+  const shown = meetings.filter(item => item.title.toLowerCase().includes(search));
+  panel.replaceChildren();
+  if (!shown.length) {
+    panel.append(element('p', search ? '没有匹配的会议' : '暂无会议记录', 'muted'));
+    return;
+  }
+  for (const item of shown) {
+    const button = element('button');
+    button.type = 'button';
+    button.setAttribute('aria-current', String(item.id === chosen));
+    button.append(element('strong', item.title), element('small', dateLabel(item.id) + ' · ' + item.state));
+    button.onclick = () => selectMeeting(item.id);
+    panel.append(button);
+  }
+}
+
+function selectMeeting(id) {
+  if (id === chosen) return;
+  chosen = id;
+  version++;
+  notesFresh = false;
+  meeting = null;
+  feeds = { text: emptyFeed(), translation: emptyFeed(), notes: emptyFeed() };
+  $('viewer').scrollTop = 0;
+  renderList();
+  showMeeting();
+  showFeed();
+  poll(true);
+}
+
+function wave(peaks = []) {
+  const canvas = $('wave');
+  const context = canvas.getContext('2d');
+  const width = canvas.width, height = canvas.height;
+  const gradient = context.createLinearGradient(0, 0, width, 0);
+  gradient.addColorStop(0, '#967aaa');
+  gradient.addColorStop(.55, '#958eac');
+  gradient.addColorStop(1, '#78a89b');
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = gradient;
+  for (let i = 0; i < 48; i++) {
+    const bar = Math.min(36, 3 + Math.sqrt((peaks[i] || 0) / 32768) * 34);
+    context.fillRect(width * (i + .25) / 48, (height - bar) / 2, 4, bar);
+  }
+}
+
+function showMeeting() {
+  const selected = meetings.find(item => item.id === chosen);
+  const data = meeting || selected;
+  const state = data ? data.state : '';
+  const seconds = meeting ? meeting.seconds : 0;
+  $('title').textContent = data ? data.title : '会议工作台';
+  $('meeting-info').textContent = data ? dateLabel(chosen) + ' · ' + state : '选中一场会议查看字幕和纪要';
+  $('clock').textContent = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(n => String(n).padStart(2, '0')).join(':');
+  $('record-dot').classList.toggle('live', state === '录音中');
+  const live = state === '录音中' || state === '已暂停';
+  const blocked = actionPending || (controlPending && controlPending.id === chosen) || stopped || !token;
+  $('controls').hidden = !live;
+  $('pause').hidden = state !== '录音中';
+  $('resume').hidden = state !== '已暂停';
+  for (const id of ['pause', 'resume', 'stop']) $(id).disabled = !!blocked;
+  $('minutes').disabled = !!blocked || state !== '已完成';
+  for (const button of exports) button.disabled = !!blocked || !data || live;
+  for (const id of ['new', 'exit', 'local-analysis', 'agent-analysis']) $(id).disabled = !!(actionPending || stopped || !token);
+  wave(meeting ? meeting.peaks : []);
+}
+
+function showFeed() {
+  const viewer = $('viewer'), output = $('content');
+  const follow = viewer.scrollTop > 0 && viewer.scrollHeight - viewer.scrollTop - viewer.clientHeight < 28;
+  const text = feeds[tab].text;
+  const empty = {
+    text: '等待逐字稿。录音转写完成的片段会陆续显示。',
+    translation: '暂无译文。可在桌面设置中启用实时翻译。',
+    notes: '暂无纪要。此时导出的逐字稿标为「未处理」。'
+  };
+  const visible = text || (chosen ? empty[tab] : '开始录音后，转写内容会显示在这里。');
+  if (output.textContent !== visible) output.textContent = visible;
+  output.classList.toggle('muted', !text);
+  output.dataset.tab = text ? tab : '';
+  if (follow) viewer.scrollTop = viewer.scrollHeight;
+}
+
+async function loadDetail() {
+  if (!chosen) return;
+  const current = version, id = chosen, activeTab = tab;
+  const offset = activeTab === 'notes' ? 0 : feeds[activeTab].offset;
+  const revision = activeTab === 'notes' ? '' : feeds[activeTab].revision;
+  const more = await api('detail', { id, feed: activeTab === 'notes' ? '' : activeTab, offset, revision });
+  if (current !== version) return;
+  meeting = more;
+  if (controlPending && controlPending.id === id &&
+      (more.state !== controlPending.state || Date.now() >= controlPending.until)) controlPending = null;
+  showMeeting();
+  if (activeTab !== tab) return;
+  if (activeTab === 'notes') {
+    if (!notesFresh) {
+      const data = await api('notes', { id });
+      if (current !== version || tab !== 'notes') return;
+      feeds.notes.text = data.stale ? data.text.replace('\n', '\n\n原文已有更新，请重新生成后导出。\n\n') : data.text;
+      notesFresh = true;
+    }
+  } else if (more.lines) {
+    const copy = feeds[activeTab];
+    copy.text = (more.lines.reset ? '' : copy.text) + more.lines.text;
+    copy.offset = more.lines.next;
+    copy.revision = more.lines.revision;
+  }
+  showFeed();
+}
+
+function renderJobs(target, jobs, agent) {
+  const panel = $(target), signature = JSON.stringify(jobs);
+  if (panel.signature === signature) return;
+  const opened = new Set(Array.from(panel.querySelectorAll('details[open]'), row => row.dataset.job));
+  panel.signature = signature;
+  panel.replaceChildren();
+  panel.append(element('h3', agent ? 'Agent 队列' : '本机任务'));
+  if (!jobs.length) panel.append(element('p', '暂无任务', 'muted'));
+  for (const job of jobs) {
+    const card = element('article', '', 'job'), head = element('div', '', 'job-head');
+    const linked = meetings.find(item => item.id === job.id);
+    head.append(element('strong', job.kind + (linked ? ' · ' + linked.title : '')), element('span', job.state, 'job-state'));
+    card.append(head);
+    if (job.message) card.append(element('p', job.message));
+    if (job.result) {
+      const details = element('details'), result = element('pre', job.result);
+      result.tabIndex = 0;
+      details.dataset.job = job.job;
+      details.open = opened.has(job.job);
+      details.append(element('summary', '查看结果'), result);
+      card.append(details);
+    }
+    if (agent && ['待处理', '处理中', '失败', '已取消'].includes(job.state)) {
+      const cancel = ['待处理', '处理中'].includes(job.state);
+      const button = element('button', cancel ? '取消任务' : '重试任务', cancel ? 'danger' : '');
+      button.type = 'button';
+      button.onclick = () => perform(async () => {
+        const confirmed = await confirmAction(cancel ? '取消 Agent 任务' : '重试 Agent 任务',
+          cancel ? '是否取消这项任务？' : (await api('route')).mode+'。将重新提交所选范围的最新逐字稿和问题，可能使用云端模型并消耗额度。',
+          cancel ? '确认取消' : '同意并重试', !cancel);
+        if (!confirmed) return;
+        const updated = await api(cancel ? 'cancel' : 'retry', { id: job.job, consent: !cancel });
+        renderJobs('agent-jobs', updated, true);
+        feedback(cancel ? '已提交取消请求' : '已重新加入 Agent 队列');
+      });
+      const buttons = element('div', '', 'job-buttons');
+      buttons.append(button);
+      card.append(buttons);
+    }
+    panel.append(card);
+  }
+}
+
+async function poll(force = false) {
+  if (!token || stopped || polling || (!force && document.hidden)) return;
+  polling = true;
+  try {
+    if (force || pollCount++ % 3 === 0) {
+      const next = await api('list');
+      const changed = JSON.stringify(meetings) !== JSON.stringify(next);
+      meetings = next;
+      if (!chosen || !next.some(item => item.id === chosen)) {
+        const first = next.find(item => ['录音中', '已暂停'].includes(item.state)) || next[0];
+        if (first) selectMeeting(first.id);
+        else if (chosen) selectMeeting('');
+      } else if (changed) renderList();
+      if (!next.length) renderList();
+      for (const [op, target, agent] of [['local-status', 'local-jobs', false], ['jobs', 'agent-jobs', true]]) {
+        try {
+          const jobs = await api(op);
+          const panel = $(target);
+          if (panel.signature !== JSON.stringify(jobs)) notesFresh = false;
+          renderJobs(target, jobs, agent);
+        } catch (error) {
+          if (error.offline) throw error;
+          const panel = $(target);
+          panel.signature = '';
+          panel.replaceChildren(element('p', error.message, 'muted'));
+        }
+      }
+    }
+    await loadDetail();
+    if (!stopped) connection('本机服务已连接');
+  } catch (error) {
+    if (!stopped) {
+      if (error.offline) connection(error.message, true);
+      else feedback(error.message, true);
+    }
+  } finally {
+    polling = false;
+  }
+}
+
+async function perform(work) {
+  if (actionPending || stopped || !token) return;
+  actionPending = true;
+  showMeeting();
+  try { await work(); }
+  catch (error) { feedback(error.message, true); }
+  finally { actionPending = false; showMeeting(); poll(true); }
+}
+
+function modal(title, message, fields, caption, read, valid) {
+  const dialog = $('dialog');
+  $('dialog-title').textContent = title;
+  $('dialog-text').textContent = message;
+  $('dialog-fields').replaceChildren(...fields);
+  const ok = $('dialog-ok');
+  ok.textContent = caption;
+  function update() { ok.disabled = !valid(); }
+  $('dialog-fields').oninput = update;
+  update();
+  return new Promise(resolve => {
+    let value = null;
+    ok.onclick = () => {
+      if (!valid()) return;
+      value = read();
+      dialog.close();
+    };
+    $('dialog-cancel').onclick = () => dialog.close();
+    dialog.onclose = () => resolve(value);
+    dialog.showModal();
+  });
+}
+
+function checkField(text) {
+  const label = element('label', '', 'check'), check = element('input');
+  check.type = 'checkbox';
+  label.append(check, element('span', text));
+  return { label, check };
+}
+
+function confirmAction(title, message, caption, consent = false) {
+  const check = checkField('我已了解资料范围和可能发送至云端的风险');
+  return modal(title, message, consent ? [check.label] : [], caption, () => true,
+    () => !consent || check.check.checked);
+}
+
+$('new').onclick = () => perform(async () => {
+  const label = element('label', '会议标题（可选）'), name = element('input');
+  name.id = 'new-title';
+  name.maxLength = 80;
+  label.htmlFor = name.id;
+  const check = checkField('我已征得参会者同意');
+  const title = await modal('开始录音', '浏览器会打开独立的桌面录音窗口。录音与转写保存在本机。',
+    [label, name, check.label], '开始录音', () => name.value.trim(), () => check.check.checked);
+  if (title === null) return;
+  feedback('正在打开桌面录音窗口…');
+  const data = await api('start', { title, consent: true });
+  if (!meetings.some(item => item.id === data.id))
+    meetings.unshift({ id: data.id, title: title || '新会议', state: data.state });
+  selectMeeting(data.id);
+  feedback('桌面录音窗口已启动');
+});
+
+for (const op of ['pause', 'resume', 'stop']) $(op).onclick = () => perform(async () => {
+  if (op === 'stop' && !await confirmAction('结束录音', '结束后，桌面程序会保存录音和逐字稿。', '结束录音')) return;
+  const id = chosen, state = meeting ? meeting.state : '';
+  await api(op, { id });
+  controlPending = { id, state, until: Date.now() + 6000 };
+  feedback({ pause: '已请求暂停录音', resume: '已请求继续录音', stop: '已请求结束，等待保存' }[op]);
+});
+
+$('minutes').onclick = () => perform(async () => {
+  const id = chosen, select = element('select'), label = element('label', '整理方式');
+  select.id = 'minutes-mode';
+  label.htmlFor = select.id;
+  for (const [value, text] of [['rules', '本地规则 · 未处理'], ['minutes', '本机 AI'], ['agent', 'Agent 队列']]) {
+    const option = element('option', text);
+    option.value = value;
+    select.append(option);
+  }
+  const route = (await api('route')).mode;
+  select.options[2].textContent = 'Agent · ' + route;
+  if(route!=='由 Skill 领取')select.value='agent';
+  const mode = await modal('整理会议纪要', '规则摘录及缺少有效标注的结果会标为「未处理」。',
+    [label, select], '下一步', () => select.value, () => true);
+  if (!mode) return;
+  if (mode === 'agent') {
+    if (!await confirmAction('提交 Agent 纪要', route+'。将提供当前会议逐字稿，不含录音和声纹。Agent 可能使用云端模型并消耗额度。', '同意并加入队列', true)) return;
+    renderJobs('agent-jobs', await api('enqueue', { id, consent: true }), true);
+    feedback('纪要已加入 Agent 队列');
+  } else {
+    if(mode==='minutes'&&!await confirmAction('使用本机 AI','本机接口可能把本场逐字稿转发到云端，是否继续？','同意并处理',true))return;
+    await api('local', { id, mode, consent:mode==='minutes' });
+    feedback(mode === 'rules' ? '正在生成规则摘录（未处理）' : '已请求本机 AI，可在任务区查看结果');
+  }
+});
+
+$('scope').onchange = () => { $('dates').hidden = $('scope').value !== 'dates'; };
+for (const [id, agent] of [['local-analysis', false], ['agent-analysis', true]]) $(id).onclick = () => perform(async () => {
+  let scope = $('scope').value, range = '全部会议';
+  const question = $('question').value.trim();
+  if (!question) { $('question').focus(); throw new Error('请填写分析问题'); }
+  if (scope === 'current') {
+    if (!chosen) throw new Error('请先选中一场会议');
+    scope = chosen;
+    range = '当前会议（' + $('title').textContent + '）';
+  } else if (scope === 'dates') {
+    const from = $('from-date').value, to = $('to-date').value;
+    if (!from || !to || from > to) throw new Error('请填写有效的日期范围');
+    scope = from.replace(/-/g, '') + ':' + to.replace(/-/g, '');
+    range = from + ' 至 ' + to;
+  }
+  if (!agent && !await confirmAction('本机 AI 分析', '范围为'+range+'。本机接口可能将所选文字和分析问题转发到云端。','同意并处理',true))return;
+  if (agent && !await confirmAction('提交 Agent 历史分析', (await api('route')).mode+'。范围为' + range +
+      '。将提交其中的会议资料和当前分析问题。Agent 及其模型可能把这些内容发送到云端。',
+      '同意并加入队列', true)) return;
+  if (agent) renderJobs('agent-jobs', await api('enqueue', { scope, question, consent: true }), true);
+  else await api('local', { mode: 'analysis', scope, question, consent:true });
+  feedback(agent ? '分析已加入 Agent 队列' : '正在本机分析，可在任务区查看进度');
+});
+
+for (const button of exports) button.onclick = () => perform(async () => {
+  const result = await api('export', { id: chosen, format: button.dataset.format });
+  feedback('已导出到本机\n' + result.path);
+});
+
+for (const button of tabs) button.onclick = () => {
+  tab = button.dataset.tab;
+  version++;
+  notesFresh = false;
+  for (const item of tabs) item.setAttribute('aria-pressed', String(item === button));
+  $('viewer').scrollTop = 0;
+  showFeed();
+  poll(true);
+};
+
+$('search').oninput = renderList;
+$('exit').onclick = () => perform(async () => {
+  if (!await confirmAction('退出浏览器服务', '已打开的桌面录音窗口由桌面程序继续控制。', '退出服务')) return;
+  await api('exit');
+  stopped = true;
+  sessionStorage.removeItem(storageKey);
+  connection('浏览器服务已退出', true);
+  feedback('已退出，可关闭此标签页');
+});
+
+try {
+  const fragment = location.hash.slice(1);
+  if (fragment) {
+    if (/^[A-Za-z0-9_-]{43}$/.test(fragment)) sessionStorage.setItem(storageKey, fragment);
+    history.replaceState(null, '', '/');
+  }
+  token = sessionStorage.getItem(storageKey) || '';
+} catch {
+  history.replaceState(null, '', '/');
+}
+if (!token) {
+  connection('网页会话未授权', true);
+  feedback('请使用终端输出的完整启动链接打开此页面，并允许会话存储。', true);
+}
+showMeeting();
+renderList();
+poll(true);
+setInterval(() => poll(), 1500);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(true); });
+</script>
+</body>
+</html>
