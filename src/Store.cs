@@ -19,6 +19,7 @@ public class Row {
  public string Display { get { return Time+"  "+who+"  "+text+(String.IsNullOrWhiteSpace(tr)?"":"\r\n           "+tr); } }
 }
 public class Settings {
+ public string previousEngine;
  public int port=0; public string model="",language="英语",source="麦克风",engine="自动"; public bool translate=false;
 }
 class MeetingNotes {

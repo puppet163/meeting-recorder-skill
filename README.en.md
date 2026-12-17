@@ -21,10 +21,10 @@ Use a fresh output directory when rebuilding, for example `.\build.ps1 -Output d
 Recording works without downloading models. In automatic mode, the application may fall back to an installed Windows Simplified Chinese speech recognizer or record audio only. For optional on-device Chinese and English transcription and speaker embeddings, read [the component notes](THIRD_PARTY.md) before running the following with Python 3.10+.
 
 ```powershell
-py -3 tools\get_models.py dist\meeting-recorder\scripts\models --download --bilingual
+py -3 tools\get_models.py dist\meeting-recorder\scripts\models --profile sense --download
 ```
 
-Omit `--bilingual` for Chinese only. The full set is roughly 254 MB. The installer verifies checksums and requires a new destination. The desktop app never downloads models automatically.
+Version 0.3.0 supports incremental model installation. Run the CLI with models list, models recommend meeting, models check sense, and models use sense. Use models rollback to restore the previous selection. Add --model ID to start or import for a single session. Switches apply to new sessions. The desktop app never downloads models automatically. [Benchmark and limitations](docs/asr-benchmark.md).
 
 ## First meeting
 

@@ -18,23 +18,26 @@
 3. 点击「网页与 Agent」在本机浏览器打开工作台。桌面可回听、校订、登记发言人，网页可查看字幕、管理任务或导出 Word、PDF 和 HTML。
 4. 如需安装 Skill，把 `dist\meeting-recorder.zip` 导入支持本机 Windows 命令的宿主，或按宿主说明放入解压后的技能文件夹。模型单独安装。
 
-### 语音模型
+## 语音模型与 Agent 换模
 
-没有可用的识别引擎时仍可录音。默认模式会尝试系统简体中文识别器。需要离线模型或声纹功能时，先阅读[组件说明](THIRD_PARTY.md)，再任选下列一条命令。这里从仓库根目录运行，需要 Python 3.10 或以上。
+0.3.0 加入弱声检测、识别副本增益和四个可切换引擎。录音和声纹保留原始输入。字幕按停顿或约 6 秒分段，录音文件导入时连续发言最多保留约 15 秒上下文。多人同时说话、混响、削波或录音里缺失的声音仍可能影响转写。
 
-```powershell
-# 中文转写和声纹，下载约 55 MB
-py -3 tools\get_models.py dist\meeting-recorder\scripts\models --download
+普通话会议建议先试 **SenseVoice Small**，中英夹杂可试 **X-ASR**，纯中文精转可交叉核对 **Zipformer CTC**。详见[六款模型实测](docs/asr-benchmark.md)与 [Skill 选型表](skill/meeting-recorder/SKILL.md)。
 
-# 或者一开始就选中英双语转写、中文转写和声纹，合计约 254 MB
-py -3 tools\get_models.py dist\meeting-recorder\scripts\models --download --bilingual
-```
-
-软件不会自行下载。安装器只写入新目录，先校验再写入。独立模型目录可用 `MEETING_MODELS` 指定，桌面和 Agent 需要指向同一个目录。装好后运行自检。
+程序不自动下载模型。阅读[第三方组件说明](THIRD_PARTY.md)并同意对应许可后，在源码根目录按需安装。仅安装脚本需要 Python 3.10+。PowerShell 示例假设使用默认的 Skill 目录，若设置过 MEETING_MODELS，先用 models list 查看实际的 directory。
 
 ```powershell
-.\dist\meeting-recorder\scripts\meeting.exe doctor
+$exe = ".\dist\meeting-recorder\scripts\meeting.exe"
+& $exe models list
+$dir = ".\dist\meeting-recorder\scripts\models"
+py -3 tools\get_models.py $dir --profile sense --download
+& $exe models recommend meeting
+& $exe models check sense
+& $exe models use sense
+& $exe doctor
 ```
+
+可重复传入 --profile 追加 xasr、zhpro、zhmeet、zh、bi。首次安装还会下载约 34 MB 的共享运行库和声纹组件。已有文件先核对摘要，匹配则复用，冲突则停止。若希望保留旧设置，导入时只给这一场指定模型，例如 `& $exe import "C:\Audio\meeting.wav" "例会" --model sense`。用 `& $exe models rollback` 恢复上一次默认选择。桌面端「录音与模型」同样可以选择已安装模型。模型切换不打断当前录制。
 
 ## 怎样协作
 

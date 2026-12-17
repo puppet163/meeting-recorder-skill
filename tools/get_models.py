@@ -2,6 +2,7 @@
 Only invoked explicitly. Reads public, uncredentialed URLs. Never opens a meeting.
 """
 import argparse
+import os
 import hashlib
 import io
 from pathlib import Path
@@ -69,42 +70,143 @@ def extract(name, data):
         yield name, data
 
 
+PROFILES = {
+    "zhmeet": [
+        "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30.tar.bz2",
+        132634597,
+        "5a2832047ea1f97dd0dc595b816c230c4bafad65cfc0341fa57517cadc50afd0"
+    ],
+    "zhpro": [
+        "sherpa-onnx-zipformer-ctc-zh-int8-2025-07-03.tar.bz2",
+        301377906,
+        "f3ad1814fea34c407eab0cc3df6f6b625419ac9a60d8aebd8efe772a8e85ef67"
+    ],
+    "sense": [
+        "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
+        163002883,
+        "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e"
+    ],
+    "xasr": [
+        "sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2",
+        133895136,
+        "fa5f63d618e5a01526e275a358bb7772e403f84808a4769fba52cffd8160bf74"
+    ]
+}
+HASHES.update({
+    "zhmeet/decoder.onnx": "06522ad63cec0fdf6809f4e1db9bb4f7d710c34582e3b35db62ac60eccafac7e",
+    "zhmeet/encoder.int8.onnx": "5ac51e27981bb4dab01bb9be4958453ba50c3b61c063ddda0eab23fd3671aa4f",
+    "zhmeet/joiner.int8.onnx": "b34584dc6f561089e1d747fedebb3765f2caa72c927ef54d7ca55e5ae40a814b",
+    "zhmeet/tokens.txt": "6193c7ea1c96d0d9a1e9652789b40d13a8a913b434a5451e93158f5a09fd6652",
+    "zhpro/model.int8.onnx": "e291b9c468b651e2697caa09bc684326c3addc6a019e78eb537cfd1a8248ca07",
+    "zhpro/tokens.txt": "6fed8c6c248516f38e7faa19404b57413e8ce259f1cbc1fa4aebc86eac32fdfd",
+    "sense/model.int8.onnx": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51",
+    "sense/tokens.txt": "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc",
+    "xasr/decoder.onnx": "a1cbc9eac2d5e3fb6617a218c67ad6daaa7f4e0fd225f08b2c22ab0413c8c257",
+    "xasr/encoder.int8.onnx": "908596dcc137a73b95be908ca55e88caa1b3dbbe8027c171615f4b0609c5eb1e",
+    "xasr/joiner.int8.onnx": "aedb7fa697b2ab43f20499826fff7c997eea7d67db77be97769aeeeb726e63b3",
+    "xasr/tokens.txt": "b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c"
+})
+
+
+def safe(path):
+    # Reject junctions and symlinks before opening caches or installing any file.
+    path = Path(os.path.abspath(path))
+    if os.name == "nt" and path.drive.startswith("\\\\"):
+        raise ValueError("Use a fixed local drive")
+    for base in [*reversed(path.parents), path]:
+        try:
+            st = base.lstat()
+        except FileNotFoundError:
+            continue
+        if base.is_symlink() or getattr(st, "st_file_attributes", 0) & 1024:
+            raise ValueError("Linked paths are not supported")
+    return path
+
+
+def matches(path, digest):
+    sha = hashlib.sha256()
+    with safe(path).open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            sha.update(block)
+    return sha.hexdigest() == digest
+
+
 def main():
+    import uuid
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path, help="New local directory")
-    parser.add_argument("--bilingual", action="store_true", help="Also install Chinese/English ASR")
+    parser.add_argument("output", type=Path, help="Local model directory reported by models list")
+    parser.add_argument("--bilingual", action="store_true", help="Legacy zh and bi")
+    parser.add_argument("--profile", choices=["zh", "bi", *PROFILES], action="append",
+                        help="Repeat to install additional ASR profiles")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--download", action="store_true", help="Fetch the selected public assets")
-    source.add_argument("--cache", type=Path, help="Read the original downloads from a local cache")
+    source.add_argument("--cache", type=Path, help="Read original archives from a local cache")
     opt = parser.parse_args()
-    if opt.output.exists():
-        parser.error("Choose a new directory. Existing data will not be replaced.")
+    selected = set(opt.profile or ["zh"])
+    if opt.bilingual:
+        selected.update(("zh", "bi"))
+    dest = safe(opt.output)
+    if opt.cache:
+        safe(opt.cache)
     opener = build_opener(HTTPSRedirects())
-    files = {}
-    for name, url, limit, digest in FILES:
-        if name.startswith("bi/") and not opt.bilingual:
-            continue
+    expected = {"onnxruntime.dll", "sherpa-onnx-c-api.dll", "voice.onnx"}
+    if "zh" in selected:
+        expected.update(("model.int8.onnx", "tokens.txt"))
+    expected.update(n for n in HASHES if "/" in n and n.split("/")[0] in selected)
+    missing = set()
+    for name in sorted(expected):
+        p = safe(dest/name)
+        if not p.exists():
+            missing.add(name)
+        elif not matches(p, HASHES[name]):
+            raise ValueError("Conflicting file, not replaced: " + name)
+
+    def fetch(name, url, limit, digest):
         print("Verifying", name, flush=True)
-        with ((opt.cache / name).open("rb") if opt.cache else opener.open(url, timeout=120)) as stream:
-            data = checked(name, stream.read(limit + 1), digest)
-        for target, content in extract(name, data):
-            if target in files:
-                raise ValueError("Duplicate asset " + target)
-            files[target] = checked(target, content, HASHES[target])
-    expected = {n for n in HASHES if opt.bilingual or not n.startswith("bi/")}
-    if set(files) != expected:
-        raise ValueError("Missing files")
-    opt.output.mkdir(parents=True)
-    for name, content in files.items():
-        p = opt.output / name
-        p.parent.mkdir(exist_ok=True)
-        with p.open("xb") as dest:
-            dest.write(content)
-    print("Installed", len(files), "verified files in", opt.output)
+        with (safe(opt.cache/name).open("rb") if opt.cache else opener.open(url, timeout=120)) as stream:
+            return checked(name, stream.read(limit + 1), digest)
+
+    def put(name, data):
+        if name not in missing:
+            return
+        checked(name, data, HASHES[name])
+        p = safe(dest/name)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + "." + uuid.uuid4().hex + ".part")
+        with tmp.open("xb") as w:
+            w.write(data)
+        if os.name == "nt":
+            tmp.rename(p)  # Windows refuses to overwrite an existing file.
+        else:
+            os.link(tmp, p)
+            tmp.unlink()
+        missing.remove(name)
+
+    for item in FILES:
+        key = item[0]
+        provides = {"runtime.nupkg": {"onnxruntime.dll", "sherpa-onnx-c-api.dll"},
+                    "zh.tar.bz2": {"model.int8.onnx", "tokens.txt"}}.get(key, {key})
+        if missing & provides:
+            for name, data in extract(key, fetch(*item)):
+                put(name, data)
+    for profile in sorted(selected & PROFILES.keys()):
+        if not any(n.startswith(profile + "/") for n in missing):
+            continue
+        archive, size, digest = PROFILES[profile]
+        data = fetch(archive, RELEASE + "asr-models/" + archive, size, digest)
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r|bz2") as z:
+            for entry in z:
+                name = profile + "/" + entry.name.rsplit("/", 1)[-1]
+                if entry.isfile() and name in missing and entry.size <= 420_000_000:
+                    put(name, z.extractfile(entry).read())
+        del data
+    if missing:
+        raise ValueError("Missing files: " + ", ".join(sorted(missing)))
+    print("Verified", len(expected), "files in", dest)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError, tarfile.TarError, zipfile.BadZipFile) as exc:
         sys.exit(str(exc))

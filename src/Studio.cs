@@ -108,7 +108,7 @@ class Studio {
   if(!Leave())return;editing=false;ResetPlay();player.Close();id=key;duration=0;peaks=null;
   E("Title").Text=key==null?DateTime.Now.ToString("M 月 d 日")+"的会议":Store.Title(id);
   T("State").Text=key==null?"本机就绪":Store.State(key);N<Ellipse>("Dot").Fill=Color("#50927F");
-  T("Detail").Text=key==null?cfg.source+"    ·    "+(cfg.engine=="自动"?"自动选择模型":cfg.engine)+"    ·    "+(cfg.port==0?"规则摘录 · 未处理":"本机 AI"):id.Substring(0,4)+" 年 "+id.Substring(4,2)+" 月 "+id.Substring(6,2)+" 日     "+id.Substring(9,2)+":"+id.Substring(11,2)+"    ·    本机记录";
+  T("Detail").Text=key==null?cfg.source+"    ·    "+(cfg.engine=="自动"?"自动选择模型":Models.Label(cfg.engine))+"    ·    "+(cfg.port==0?"规则摘录 · 未处理":"本机 AI"):id.Substring(0,4)+" 年 "+id.Substring(4,2)+" 月 "+id.Substring(6,2)+" 日     "+id.Substring(9,2)+":"+id.Substring(11,2)+"    ·    本机记录";
   if(key!=null){
    string file=Store.P(id,"录音.wav");
    if(File.Exists(file)){
@@ -195,7 +195,7 @@ class Studio {
   if(working)return;
   try{
    ResetPlay();player.Close();editing=false;id=key??Store.Create(E("Title").Text);E("Title").Text=Store.Title(id);Switch("Script");feed.Children.Clear();
-   var o=Store.Load();if(file!=null)o.source="文件";latest="正在等待发言";
+   var o=Models.Session(id);if(file!=null)o.source="文件";latest="正在等待发言";
    var m=new Meeting(id,o);active=m;working=true;B("Stop").IsEnabled=true;Lock();T("Detail").Text="正在加载语音模型";N<Ellipse>("Dot").Fill=Color("#B45752");Say("原声持续写入本机。结束后可校订和导出。");
    m.update=r=>{string v=r.tr==null?r.Display:"译文   "+r.Time+"    "+r.tr;Post(()=>{if(active!=m)return;Line(v);latest=v;N<ScrollViewer>("Scroll").ScrollToEnd();});};
    m.report=x=>Post(()=>{if(active==m)T("Detail").Text=o.source+"     /     "+x;});
@@ -275,9 +275,10 @@ class Studio {
   });
  }
  void Options(){
-  Dialog("录音与模型");
+  cfg=Store.Load();Dialog("录音与模型");
   var src=Choice("收音来源",new[]{"麦克风","电脑声音","两路混合"},cfg.source);
-  var engine=Choice("本机语音模型",new[]{"自动","中英","中文","系统","仅录音"},cfg.engine);
+  var choices=Models.Options(cfg.engine);
+  var engine=Choice("本机语音模型",Array.ConvertAll(choices,Models.Label),Models.Label(cfg.engine));
   var port=Field("本机 AI 端口   ·   127.0.0.1，填 0 关闭",cfg.port.ToString());
   var model=Field("模型名   ·   本机接口可能转发至云端",cfg.model);
   var lang=Choice("实时翻译",new[]{"关闭","简体中文","英语","日语","韩语"},cfg.translate?cfg.language:"关闭");
@@ -285,8 +286,8 @@ class Studio {
   Finish("保存设置",()=>{
    int p;if(!Int32.TryParse(port.Text,out p)||p<0||p>65535||(p!=0&&model.Text.Trim()=="")||(lang.SelectedIndex>0&&p==0))throw new Exception("请检查端口和模型名");
    if(p!=0&&MessageBox.Show(dialog,"开启后，翻译、纪要和历史分析会把所选文字交给该接口，服务可能将文字发送至云端。是否继续？","确认 AI 服务",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-   cfg=new Settings{source=src.Text,engine=engine.Text,model=model.Text.Trim(),port=p,translate=lang.SelectedIndex>0,language=lang.Text};
-   Store.Save(Store.Config,Store.Json(cfg));Lock();if(id==null)T("Detail").Text=cfg.source+"    ·    "+cfg.engine+"    ·    "+(p==0?"规则摘录 · 未处理":"本机 AI");
+   var edited=new Settings{source=src.Text,engine=choices[engine.SelectedIndex],model=model.Text.Trim(),port=p,translate=lang.SelectedIndex>0,language=lang.Text};
+   cfg=Models.SaveOptions(cfg,edited);Lock();if(id==null)T("Detail").Text=cfg.source+"    ·    "+Models.Label(cfg.engine)+"    ·    "+(p==0?"规则摘录 · 未处理":"本机 AI");
   });
  }
  void Analyze(){

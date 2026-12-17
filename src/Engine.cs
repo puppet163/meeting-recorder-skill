@@ -71,22 +71,76 @@ class Meeting {
  public Action<Row> update=r=>{};public Action<string> report=s=>{};
  public Meeting(string s,Settings cfg){id=s;opt=cfg;}
  class Cut{public int ms;public float[] data;}
- BlockingCollection<Cut> queue=new BlockingCollection<Cut>(30);
- List<float> samples=new List<float>();int gap,active;long total;float[] previous=new float[0];bool warned;
+ // All durations here are samples at 16 kHz.
+ const int PreRoll=3840,EndPause=8640,Tail=5760,MinVoice=2880,MaxCut=96000;
+ readonly BlockingCollection<Cut> queue=new BlockingCollection<Cut>(30);
+ readonly List<int> droppedCuts=new List<int>();
+ readonly List<float> samples=new List<float>();
+ readonly Queue<float[]> leading=new Queue<float[]>();
+ int leadingCount,gap,active,steadyCount;
+ long total,start;
+ double floor,steadyLow,steadyHigh;
+ volatile bool warned;
  void Flush(){
-  if(active>=3200){
-   var c=new Cut{ms=(int)((total-samples.Count)/16),data=samples.ToArray()};
+  if(active>=MinVoice){
+   if(gap>Tail)samples.RemoveRange(samples.Count-gap+Tail,gap-Tail);
+   var c=new Cut{ms=(int)(start/16),data=samples.ToArray()};
    if(importing&&!rehearse)queue.Add(c);
-   else if(!queue.TryAdd(c)){warned=true;Store.Append(Store.P(id,"待补转.txt"),Store.Time(c.ms));}
-  }samples.Clear();active=gap=0;previous=new float[0];
+   else if(!queue.TryAdd(c)){warned=true;droppedCuts.Add(c.ms);}
+  }
+  // No pre-roll sample may belong to both adjacent cuts.
+  while(leadingCount>Math.Max(0,gap-Tail))leadingCount-=leading.Dequeue().Length;
+  samples.Clear();active=gap=0;
+ }
+ void Remember(float[] frame){
+  leading.Enqueue(frame);leadingCount+=frame.Length;
+  while(leadingCount>PreRoll)leadingCount-=leading.Dequeue().Length;
+ }
+ bool IsVoice(double rms,int count){
+  // Relearn a steady background before it can qualify as a new utterance.
+  if(steadyCount==0||Math.Max(steadyHigh,rms)>1.35*Math.Min(steadyLow,rms)+.00015){
+   steadyLow=steadyHigh=rms;steadyCount=0;
+  }else{
+   steadyLow=Math.Min(steadyLow,rms);steadyHigh=Math.Max(steadyHigh,rms);
+  }
+  steadyCount=Math.Min(7200,steadyCount+count);
+  if(rms<floor)floor+=.2*(rms-floor);
+  // A sustained vowel must not raise the threshold for the following syllable.
+  // Learn loud stationary noise immediately before onset, more slowly in speech.
+  if(steadyCount>=1920&&(active<MinVoice||steadyCount>=7200))floor=Math.Max(floor,steadyLow);
+  if(steadyCount<1920&&rms>=.006)return true;
+  return active>=MinVoice ? rms>=Math.Max(.00045,1.45*floor+.0002)
+                          : rms>=Math.Max(.0007,1.9*floor+.0002);
  }
  void Tick(float[] frame){
-  double sum=0;foreach(float f in frame)sum+=f*f;
-  double rms=Math.Sqrt(sum/frame.Length);level=Math.Min(100,(int)(rms*650));
-  if(rms>=.006){if(samples.Count==0)samples.AddRange(previous);active+=frame.Length;gap=0;}
-  else gap+=frame.Length;
-  if(active>0)samples.AddRange(frame);previous=frame;total+=frame.Length;millis=(int)(total/16);
-  if(gap>=6400||samples.Count>=64000)Flush();
+  double sum=0,power=0;
+  foreach(float f in frame){sum+=f;power+=f*f;}
+  double mean=sum/frame.Length,energy=power/frame.Length;
+  level=Math.Min(100,(int)(Math.Sqrt(energy)*650));
+  bool voiced=IsVoice(Math.Sqrt(Math.Max(0,energy-mean*mean)),frame.Length);
+  if(voiced){
+   if(samples.Count==0){
+    start=total-leadingCount;
+    foreach(var before in leading)samples.AddRange(before);
+   }
+   leading.Clear();leadingCount=0;active+=frame.Length;gap=0;
+  }else{
+   Remember(frame);
+   if(active>0)gap+=frame.Length;
+  }
+  if(active>0)samples.AddRange(frame);
+  total+=frame.Length;millis=(int)(total/16);
+  if(gap>=EndPause||(voiced&&samples.Count>=(importing&&!rehearse?240000:MaxCut)))Flush();
+ }
+ static float[] ForRecognition(float[] raw){
+  double power=0,peak=0;
+  foreach(float value in raw){power+=value*value;peak=Math.Max(peak,Math.Abs(value));}
+  if(peak==0)return raw;
+  double gain=Math.Min(12,Math.Min(.04/Math.Sqrt(power/raw.Length),.95/peak));
+  if(gain<=1)return raw;
+  var boosted=new float[raw.Length];
+  for(int i=0;i<raw.Length;i++)boosted[i]=(float)(raw[i]*gain);
+  return boosted;
  }
  bool importing;
  void Import(string f,WaveWriter w){
@@ -101,7 +155,7 @@ class Meeting {
    bool mute=false;
    while(!stop){
     Thread.Sleep(10);if(mic!=null)mic.Drain(m);if(pc!=null)pc.Drain(p);
-    if(paused!=mute){Flush();mute=paused;Store.State(id,mute?"已暂停":"录音中");}
+    if(paused!=mute){Flush();leading.Clear();leadingCount=0;mute=paused;Store.State(id,mute?"已暂停":"录音中");}
     if(mute){m.Clear();p.Clear();level=0;frames=sw.ElapsedMilliseconds/30;continue;}
     while(sw.ElapsedMilliseconds>=30*(frames+2)){
      var b=new float[480];for(int k=0;k<480;k++){float f=m.Count==0?0:m.Dequeue();if(p.Count>0)f+=p.Dequeue();b[k]=Math.Max(-1,Math.Min(1,f));}
@@ -130,14 +184,15 @@ class Meeting {
   importing=file!=null;
   try{
    using(var e=new Speech(opt.engine)){
-    var people=new People();report("识别引擎 · "+e.name+(e.CanVoice?"   声纹已就绪":""));
+    Store.Save(Store.P(id,"asr-used.txt"),Models.Id(e.name));
+    var people=new People();report("识别引擎 · "+Models.Label(e.name)+(e.CanVoice?"   声纹已就绪":""));
     Store.State(id,rehearse?"录音中":importing?"转写中":"正在启动");
     bool trans=opt.translate&&opt.port>0;
     Task t=Task.Factory.StartNew(Translate,TaskCreationOptions.LongRunning);
     Task worker=Task.Factory.StartNew(()=>{
      foreach(Cut c in queue.GetConsumingEnumerable()){
       try{
-       var text=e.Decode(c.data);if(text=="")continue;
+       var text=e.Decode(ForRecognition(c.data));if(text=="")continue;
        double sim;var who=people.Who(e.Embed(c.data),out sim);
        var r=new Row{ms=c.ms,end=c.ms+c.data.Length/16,who=who,score=sim,src=opt.source,text=text};
        Store.Append(Store.P(id,"segments.jsonl"),Store.Json(r));Store.Append(Store.P(id,"逐字稿.txt"),r.Display);update(r);
@@ -146,7 +201,10 @@ class Meeting {
      }
     },TaskCreationOptions.LongRunning);
     try{using(var w=new WaveWriter(Store.P(id,"录音.wav"))){if(importing)Import(file,w);else Live(w);Flush();}}
-    finally{Store.State(id,"整理中");queue.CompleteAdding();worker.Wait();translations.CompleteAdding();t.Wait();}
+    finally{
+     Store.State(id,"整理中");queue.CompleteAdding();worker.Wait();translations.CompleteAdding();t.Wait();
+     if(droppedCuts.Count>0)File.AppendAllLines(Store.P(id,"待补转.txt"),droppedCuts.Select(Store.Time),Store.Utf);
+    }
    }
    Store.State(id,importing&&!rehearse&&stop?"已中止":warned?"待补转":"已完成");
   }catch{Store.State(id,"未完成");throw;}

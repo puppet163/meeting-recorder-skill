@@ -14,3 +14,16 @@ Check the license of each exact upstream artifact before use or redistribution. 
 The optional Python installer uses public upstream downloads, with no credentials required. It verifies SHA-256 for archives and individual files before writing. The runtime checks its inputs again. If a download fails verification, check upstream changes before replacing any digest.
 
 Windows, .NET Framework, system fonts, Codex CLI and any connected services are supplied separately by the user. Python, PyMuPDF, Node.js, Playwright and Chromium are optional developer tools and are not bundled.
+
+## Optional ASR profiles in 0.3.0
+
+The installer reads pinned int8 conversion archives from [sherpa-onnx ASR releases](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models). It verifies the archive and each required file. See the PROFILES and HASHES tables in the installer for filenames and SHA-256 values. No weights are checked into Git.
+
+| ID | Project and model | Intended use |
+| --- | --- | --- |
+| sense | [SenseVoice Small](https://github.com/FunAudioLLM/SenseVoice) · [model terms](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE) | Multilingual, non-streaming recognition on local segments |
+| xasr | [X-ASR](https://github.com/Gilgamesh-J/X-ASR) | Chinese/English streaming transducer with punctuation, 480 ms variant |
+| zhmeet | [Zipformer large streaming](https://huggingface.co/yuekai/icefall-asr-multi-zh-hans-zipformer-large) | Chinese streaming transducer |
+| zhpro | [Zipformer CTC](https://github.com/k2-fsa/sherpa/blob/master/docs/source/onnx/pretrained_models/offline-ctc/icefall/zipformer.rst) | Chinese non-streaming recognition on local segments |
+
+Check upstream model licenses separately for the intended use, especially before distribution or commercial use. Only the application code uses this project's Apache-2.0 license.

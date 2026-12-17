@@ -24,20 +24,24 @@ static class Program{
     case "web":case "--web-child":WebLaunch.Serve(a);break;
     case "web-open":Store.Tell(new{url=WebLaunch.Open()});break;
     case "agent":AgentJobs.Cli(a);break;
-    case "doctor":Speech.Verify();using(var e=new Speech(Store.Load().engine))Store.Tell(new{engine=e.name,voice=e.CanVoice,root=Store.Root,models=Store.Models,api=Store.Load().port>0,version="0.2.1"});break;
+    case "models":Models.Cli(a);break;
+    case "doctor":using(var e=new Speech(Models.Resolve(Store.Load().engine)))Store.Tell(new{engine=e.name,voice=e.CanVoice,root=Store.Root,models=Store.Models,api=Store.Load().port>0,version="0.3.0"});break;
     case "list":foreach(var s in Store.Ids())try{Store.Tell(new{id=s,title=Store.Title(s),state=Store.State(s)});}catch{Store.Tell(new{id=s,state="不可读"});}break;
     case "import":
      var file=Store.Local(id);if(!File.Exists(file))throw new Exception("本机 WAV 不存在");
-     id=Store.Create(arg==""?Path.GetFileNameWithoutExtension(file):arg);new Meeting(id,Store.Load()).Run(file);Store.Tell(new{id=id,state=Store.State(id)});break;
+     string once=Models.OneShot(a,2);
+     id=Store.Create(arg==""||arg=="--model"?Path.GetFileNameWithoutExtension(file):arg);Models.Pin(id,once);
+     var options=Models.Session(id);new Meeting(id,options).Run(file);Store.Tell(new{id=id,state=Store.State(id),model=Store.Read(Store.P(id,"asr-used.txt"))});break;
     case "start":case "rehearse":
-     string label=id;string demo=cmd=="rehearse"?Store.Local(arg):null;
+     string chosen=cmd=="start"?Models.OneShot(a,1):null;
+     string label=id=="--model"?"":id;string demo=cmd=="rehearse"?Store.Local(arg):null;
      if(demo!=null&&!File.Exists(demo))throw new Exception("缺少演练 WAV");
-     id=Store.Create(label);if(demo!=null)Store.New(Store.P(id,"replay.txt"),demo);
+     id=Store.Create(label);Models.Pin(id,chosen);if(demo!=null)Store.New(Store.P(id,"replay.txt"),demo);
      Launch(id,demo!=null);break;
     case "--simulate":
-     var m=new Meeting(id,Store.Load()){rehearse=true};
+     var m=new Meeting(id,Models.Session(id)){rehearse=true};
      using(var timer=new System.Threading.Timer(x=>Poll(m),null,20,80))m.Run(Store.Read(Store.P(id,"replay.txt")));break;
-    case "status":Store.Tell(new{id=id,state=Store.State(id),seconds=File.Exists(Store.P(id,"录音.wav"))?Math.Max(0,new FileInfo(Store.P(id,"录音.wav")).Length-44)/32000:0});break;
+    case "status":Store.Tell(new{id=id,state=Store.State(id),model=File.Exists(Store.P(id,"asr-used.txt"))?Store.Read(Store.P(id,"asr-used.txt")):null,seconds=File.Exists(Store.P(id,"录音.wav"))?Math.Max(0,new FileInfo(Store.P(id,"录音.wav")).Length-44)/32000:0});break;
     case "pause":case "resume":case "stop":
      string st=Store.State(id);
      if(st!="录音中"&&st!="已暂停")throw new Exception("本场没有在录音");
@@ -59,7 +63,7 @@ static class Program{
      if(a.Length!=6||a[5]!="--consent")throw new Exception("登记前需本人同意，指定会议编号、段号、姓名、角色、--consent");
      Store.Tell(new{profile=People.Enroll(id,Int32.Parse(arg),a[3],a[4])});break;
     case "people":foreach(var p in People.All())Store.Tell(new{p.id,p.name,p.role});break;
-    case "help":Console.WriteLine("doctor | web-open | web | agent list/claim/evidence/complete/fail/renew/configure | list | start [标题] | status/pause/resume/stop 编号 | import WAV [标题] | evidence 编号 [行] | read 编号 | batch 范围 [检索词] | notes 编号 [local] | save-notes 编号 < JSON | analyze 范围 问题 | export 编号 docx/pdf/html | people | enroll 编号 行 姓名 角色 --consent");break;
+    case "help":Console.WriteLine("doctor | models list/recommend SCENE/check ID/use ID/rollback | web-open | web | agent list/claim/evidence/complete/fail/renew/configure | list | start [标题] [--model ID] | status/pause/resume/stop 编号 | import WAV [标题] [--model ID] | evidence 编号 [行] | read 编号 | batch 范围 [检索词] | notes 编号 [local] | save-notes 编号 < JSON | analyze 范围 问题 | export 编号 docx/pdf/html | people | enroll 编号 行 姓名 角色 --consent");break;
     default:throw new Exception("未知指令，输入 help 查看");
    }return 0;
   }catch(Exception e){if(a.Length==0)MessageBox.Show(e.GetBaseException().Message,"无法启动");else Store.Tell(new{error=e.GetBaseException().Message});return 2;}
