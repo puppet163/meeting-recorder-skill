@@ -24,6 +24,14 @@ Recording works without downloading models. In automatic mode, the application m
 py -3 tools\get_models.py dist\meeting-recorder\scripts\models --profile sense --download
 ```
 
+## 0.5.0 recording recovery and media import
+
+- The recorder updates the WAV length and requests a disk flush about every two seconds. After an interruption, listing meetings or checking status can repair a recording created by this version. Review the end of any file marked **已恢复待核对**. Reimport it as a new meeting if the transcript is incomplete. Recovery preserves edits and never starts the microphone. Power loss or storage failure may still cause gaps.
+- The recorder follows the default input and output devices and retries disconnected sources. Check `收音提醒.txt` for silence, low levels and disk warnings. Missing audio cannot be reconstructed. Mixed capture reduces highly correlated short echoes in the recognition copy only. Headphones are still recommended.
+- Desktop and CLI imports accept WAV, MP3, M4A, AAC (ADTS) and MP4. Windows Media Foundation decodes the first audio track locally. Convert unsupported files to PCM WAV if needed. See [local checks](docs/testing.md).
+
+## Earlier updates
+
 Version 0.4.0 lets you label a complete segment during recording, while paused or after a meeting. Import a UTF-8 TXT or CSV roster with one name and optional role per line. Names with different roles are distinct. Remembering a voice updates the local profile for that name and role. Privacy notices appear alongside actions. Preview matches for a finished meeting with its original recording and segment data, apply selected labels and regenerate the minutes. Manual edits are protected. Undo is available until the transcript changes again.
 
 Version 0.3.0 supports incremental model installation. Run the CLI with models list, models recommend meeting, models check sense, and models use sense. Use models rollback to restore the previous selection. Add --model ID to start or import for a single session. Switches apply to new sessions. The desktop app never downloads models automatically. [Benchmark and limitations](docs/asr-benchmark.md).

@@ -125,7 +125,7 @@ public static class Store {
  public static string[] Ids(){return Directory.GetDirectories(Local(Base)).Select(x=>Path.GetFileName(x)).Where(Valid).OrderByDescending(x=>x).ToArray();}
  public static string Title(string id){return Read(P(id,"title.txt"));}
  public static string Text(string id){return Read(P(id,"逐字稿.txt"));}
- public static string State(string id){return Read(P(id,"state.txt"));}
+ public static string State(string id){return Recovery.Check(id,Read(P(id,"state.txt")));}
  public static void State(string id,string s){Save(P(id,"state.txt"),s);}
  public static string Last(string id,string glob){return Directory.GetFiles(D(id),glob).OrderByDescending(x=>x).FirstOrDefault();}
  internal static MeetingNotes ReadNotes(string id){

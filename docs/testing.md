@@ -30,6 +30,21 @@ py -3 tests\accept.py $cli .\verify-accept .\fixtures\0.wav
 py -3 tests\reconnect.py $cli .\verify-reconnect .\fixtures\long.wav
 ```
 
+## Recording recovery and imports (0.5.0)
+
+Use fresh output directories and sample speech only. Set `MEETING_MODELS` to an existing local model directory with the `bi` model installed. The recovery test terminates only its own replay process. Use a WAV longer than 10 seconds. The import test uses a short speech sample of about six seconds and requires FFmpeg on PATH to generate fixtures. The application itself uses Windows Media Foundation.
+
+~~~powershell
+py -3 tests\recovery.py $cli .\verify-recovery .\fixtures\long.wav
+py -3 tests\media.py $cli .\verify-media .\fixtures\0.wav
+$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+& $csc /nologo /platform:x64 /codepage:65001 /optimize+ /out:verify-media\CaptureProbe.exe tests\CaptureProbe.cs src\Audio.cs src\CaptureHealth.cs src\Media.cs
+.\verify-media\CaptureProbe.exe
+.\verify-media\CaptureProbe.exe --duration .\verify-media\two-hours.wav
+~~~
+
+The probe simulates device changes, signal levels, low disk space and delayed echoes. Its optional duration check writes and reads two hours of PCM at accelerated speed (about 230 MB). Test real microphones, loudspeakers, device disconnections and long sessions separately with participants' consent.
+
 ## 发言人回归
 
 仅使用独立测试目录与非敏感清晰单人样音。第一项的样音目录需有 0.wav 和装好声纹组件的 offline 子目录。第二项使用本机 Playwright 和 Chromium，可指定 PW_MODULE 和 PW_CHROME，并设置 MEETING_MODELS。

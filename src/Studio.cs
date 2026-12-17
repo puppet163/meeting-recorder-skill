@@ -106,7 +106,7 @@ class Studio {
  void Reload(){
   string query=E("Search").Text.Trim();Show(T("Hint"),query.Length==0);var p=N<StackPanel>("History");p.Children.Clear();
   foreach(var key in Store.Ids()){
-   string title;try{title=Store.Title(key);}catch{continue;}
+   string title;try{title=Store.Title(key);if(Store.State(key)==Recovery.Recovered)title="待核对 · "+title;}catch{continue;}
    if(query!=""&&title.IndexOf(query,StringComparison.OrdinalIgnoreCase)<0)continue;
    var s=new StackPanel{Width=171};var h=Label(title,13,key==id?"#4C3662":"#383341",true);h.TextWrapping=TextWrapping.NoWrap;h.TextTrimming=TextTrimming.CharacterEllipsis;
    s.Children.Add(h);var date=Label(key.Substring(4,2)+" 月 "+key.Substring(6,2)+" 日     "+key.Substring(9,2)+":"+key.Substring(11,2),12,"#827989");date.Margin=new Thickness(0,6,0,0);s.Children.Add(date);
@@ -130,7 +130,7 @@ class Studio {
    }
   }
   T("Clock").Text=Store.Time((int)(duration*1000));Lock();Reload();Switch("Script");Wave();
-  Say(key==null?"可编辑上方标题，也可导入已有的 WAV 文件。":"点击波形回听，或校订发言人和原文。");
+  Say(key==null?"可编辑上方标题，也可导入音视频文件。":T("State").Text==Recovery.Recovered?"录音曾中断，已恢复可读原声。末尾和逐字稿可能不全，可重新导入录音补转。":"点击波形回听，或校订发言人和原文。");
  }
  void Switch(string k){
   if(active!=null||!Leave())return;if(tab!=k)CloseSpeaker();editing=false;tab=k;B("Edit").Content="校订";ShowDocument();
@@ -224,6 +224,7 @@ class Studio {
  }
  void ResetPlay(){playing=false;player.Stop();B("Play").Content="▶";if(active==null)T("Clock").Text=Store.Time((int)(duration*1000));Wave();}
  void Play(){if(playing){ResetPlay();return;}player.Open(new Uri(Store.P(id,"录音.wav")));player.Play();playing=true;B("Play").Content="Ⅱ";}
+ string lastWarning="";
  void Pause(){if(active!=null&&!active.stop)active.paused=!active.paused;}
  void Stop(){if(active!=null){active.stop=true;B("Stop").IsEnabled=false;B("Pause").IsEnabled=false;Say("正在结束录音，请等待最后几句写入。");}}
  DateTime lastLiveCheck,lastLiveWrite;
@@ -231,6 +232,10 @@ class Studio {
   if(playing){T("Clock").Text=Store.Time((int)player.Position.TotalMilliseconds);Wave();}
   if(active!=null){
    Program.Poll(active);
+   if(lastWarning!=active.warning){
+    lastWarning=active.warning;
+    Say(lastWarning==""?"收音提醒已解除。":lastWarning);
+   }
    T("State").Text=active.stop?"正在保存":active.paused?"已暂停":active.opt.source=="文件"?"正在转写":active.millis==0?"准备中":"录音中";
    T("Clock").Text=Store.Time(active.millis);B("Pause").Content=active.paused?"继续":"暂停";Wave();RefreshLive();
   }
@@ -269,7 +274,7 @@ class Studio {
   catch(Exception e){if(active==meeting)Say(e.GetBaseException().Message);}
   finally{if(active==meeting)liveReading=false;}
  }
- void Import(){if(!Leave())return;var d=new Microsoft.Win32.OpenFileDialog{Filter="WAV 音频|*.wav"};if(d.ShowDialog(w)==true){var p=Store.Local(d.FileName);E("Title").Text=Path.GetFileNameWithoutExtension(p);Begin(null,p);}}
+ void Import(){if(!Leave())return;var d=new Microsoft.Win32.OpenFileDialog{Filter="音视频文件|*.wav;*.mp3;*.m4a;*.aac;*.mp4"};if(d.ShowDialog(w)==true){var p=Store.Local(d.FileName);E("Title").Text=Path.GetFileNameWithoutExtension(p);Begin(null,p);}}
  void Post(Action a){w.Dispatcher.BeginInvoke(a);}
  async void Begin(string key,string file){
   if(working)return;
@@ -277,7 +282,7 @@ class Studio {
    CloseSpeaker();ResetPlay();player.Close();editing=false;id=key??Store.Create(E("Title").Text);E("Title").Text=Store.Title(id);Switch("Script");feed.Children.Clear();
    var o=Models.Session(id);if(file!=null)o.source="文件";latest="正在等待发言";
    finished=liveReading=latestTranslated=false;liveDirty=true;liveRows.Clear();
-   var m=new Meeting(id,o);active=m;working=true;B("Stop").IsEnabled=true;Lock();T("Detail").Text="正在加载语音模型";N<Ellipse>("Dot").Fill=Color("#B45752");Say("原声持续写入本机。结束后可校订和导出。");
+   var m=new Meeting(id,o);lastWarning="";active=m;working=true;B("Stop").IsEnabled=true;Lock();T("Detail").Text="正在加载语音模型";N<Ellipse>("Dot").Fill=Color("#B45752");Say("原声持续写入本机。结束后可校订和导出。");
    m.update=r=>{
     string translated=r.tr==null?null:"译文   "+r.Time+"    "+r.tr;
     Post(()=>{
@@ -289,8 +294,8 @@ class Studio {
    };
    m.report=x=>Post(()=>{if(active==m)T("Detail").Text=o.source+"     /     "+x;});
    await Task.Run(()=>m.Run(file));
-   active=null;working=false;Restore();Open(id);Say(feed.Children.Count==0?"请检查收音设备及模型。":"已保存在本机，可校订原文或整理纪要。");
-  }catch(Exception e){active=null;working=false;Restore();Lock();T("State").Text="未完成";Say("请检查音频设备和模型   "+e.GetBaseException().Message);}
+   active=null;working=false;Restore();Open(id);Say(File.Exists(Store.P(id,"收音提醒.txt"))?"录音期间出现过收音提醒，请查看会议文件夹中的收音提醒.txt 并回听。":feed.Children.Count==0?"请检查收音设备及模型。":"已保存在本机，可校订原文或整理纪要。");
+  }catch(Exception e){active=null;working=false;Restore();Lock();T("State").Text="未完成";Say(e.GetBaseException().Message);}
  }
  async void Do(Func<string> fn,bool show){
   if(working)return;working=true;Lock();Say("正在本机处理…");
@@ -301,7 +306,7 @@ class Studio {
   bool live=active!=null;mt.Text=live?T("Clock").Text:"00:00:00";mp.Content=live?(active.paused?"继续":"暂停"):"开始";
   mp.IsEnabled=live?active.opt.source!="文件"&&!active.stop:!working;mstop.IsEnabled=live&&!active.stop;
   Show(mperson,id!=null);mperson.IsEnabled=!working||live;
-  mc.Text=live?latest:"开启录音后，这里显示最新发言。";ms.Text=live?(active.paused?"Ⅱ":active.stop?"…":"●"):"○";ms.Foreground=Color(live?"#CC665F":"#897895");
+  mc.Text=live?(active.warning==""?latest:active.warning):"开启录音后，这里显示最新发言。";ms.Text=live?(active.paused?"Ⅱ":active.stop?"…":"●"):"○";ms.Foreground=Color(live?"#CC665F":"#897895");
   int k=0;foreach(Rectangle v in bars.Children){v.Height=live&&!active.paused?3+Math.Min(20,active.level*.27)*(.2+.8*Math.Abs(Math.Sin(++k*8+DateTime.Now.Millisecond*.012))):3;}
  }
  void Restore(){if(mini!=null&&mini.IsVisible){w.Show();mini.Hide();w.Activate();}}

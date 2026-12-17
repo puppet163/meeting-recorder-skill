@@ -88,26 +88,64 @@ class Meeting {
  }
  bool importing;
  void Import(string f,WaveWriter w){
-  var q=new Queue<float>();foreach(var a in Pcm.Wav(f)){if(stop)break;if(rehearse){if(paused){Store.State(id,"已暂停");while(paused&&!stop)Thread.Sleep(50);if(!stop)Store.State(id,"录音中");}Thread.Sleep(a.Length/16);if(stop)break;}w.Add(a);foreach(var x in a)q.Enqueue(x);while(q.Count>=480){var b=new float[480];for(int k=0;k<480;k++)b[k]=q.Dequeue();Tick(b);}}
+  var q=new Queue<float>();foreach(var a in Media.Read(f)){if(stop)break;if(rehearse){if(paused){Store.State(id,"已暂停");while(paused&&!stop)Thread.Sleep(50);if(!stop)Store.State(id,"录音中");}Thread.Sleep(a.Length/16);if(stop)break;}w.Add(a);foreach(var x in a)q.Enqueue(x);while(q.Count>=480){var b=new float[480];for(int k=0;k<480;k++)b[k]=q.Dequeue();Tick(b);}}
   if(q.Count>0)Tick(q.ToArray());
  }
+ public volatile string warning="";
+ void Alert(string message){
+  if(warning==message)return;
+  warning=message;
+  try{
+   Store.Save(Store.P(id,"capture-warning.txt"),message);
+   Store.Append(Store.P(id,"收音提醒.txt"),Store.Time(millis)+"  "+(message==""?"提醒解除":message));
+  }
+  catch(IOException){}catch(UnauthorizedAccessException){}
+ }
+ static float[] Take(Queue<float> samples){
+  var frame=new float[480];
+  if(samples!=null)for(int i=0;i<frame.Length&&samples.Count!=0;i++)frame[i]=samples.Dequeue();
+  return frame;
+ }
+ string WriteFrame(WaveWriter w,Queue<float> mic,Queue<float> pc,EchoFilter echo,CaptureHealth health){
+  var a=Take(mic);var b=Take(pc);var raw=new float[480];
+  for(int i=0;i<raw.Length;i++)raw[i]=Math.Max(-1,Math.Min(1,a[i]+b[i]));
+  w.Add(raw);
+  Tick(echo==null?raw:echo.ForSpeech(a,b,raw));
+  return health.Sound(raw);
+ }
  void Live(WaveWriter w){
-  using(var mic=opt.source=="电脑声音"?null:new Input(false))
-  using(var pc=opt.source=="麦克风"?null:new Input(true)){
-   var m=new Queue<float>();var p=new Queue<float>();var sw=Stopwatch.StartNew();long frames=0;
+  var drive=new DriveInfo(Path.GetPathRoot(Store.Root));
+  using(var mic=opt.source=="电脑声音"?null:new CaptureChannel(false,x=>new Input(x)))
+  using(var pc=opt.source=="麦克风"?null:new CaptureChannel(true,x=>new Input(x))){
+   var m=mic==null?null:mic.Samples;var p=pc==null?null:pc.Samples;
+   var sw=Stopwatch.StartNew();long frames=0,nextDisk=0;
+   var health=new CaptureHealth();var echo=m!=null&&p!=null?new EchoFilter():null;
+   string disk="",sound="";
    Store.State(id,"录音中");
    bool mute=false;
    while(!stop){
-    Thread.Sleep(10);if(mic!=null)mic.Drain(m);if(pc!=null)pc.Drain(p);
-    if(paused!=mute){Flush();leading.Clear();leadingCount=0;mute=paused;Store.State(id,mute?"已暂停":"录音中");}
-    if(mute){m.Clear();p.Clear();level=0;frames=sw.ElapsedMilliseconds/30;continue;}
-    while(sw.ElapsedMilliseconds>=30*(frames+2)){
-     var b=new float[480];for(int k=0;k<480;k++){float f=m.Count==0?0:m.Dequeue();if(p.Count>0)f+=p.Dequeue();b[k]=Math.Max(-1,Math.Min(1,f));}
-     w.Add(b);Tick(b);frames++;
+    Thread.Sleep(10);long now=sw.ElapsedMilliseconds;
+    if(now>=nextDisk){
+     try{disk=CaptureHealth.Disk(drive.AvailableFreeSpace);}
+     catch(IOException ex){Alert(ex.Message);Flush();throw;}
+     nextDisk=now+3000;
     }
+    string ma=mic==null?"":mic.Poll(now),pa=pc==null?"":pc.Poll(now);
+    if(paused!=mute){
+     Flush();leading.Clear();leadingCount=0;mute=paused;Store.State(id,mute?"已暂停":"录音中");
+     health=new CaptureHealth();sound="";if(echo!=null)echo=new EchoFilter();
+    }
+    if(mute){
+     if(m!=null)m.Clear();if(p!=null)p.Clear();level=0;frames=now/30;
+    }else{
+     while(now>=30*(frames+2)){
+      sound=WriteFrame(w,m,p,echo,health);frames++;
+     }
+    }
+    Alert(String.Join(" · ",new[]{disk,ma,pa,ma==""&&pa==""?sound:""}.Where(x=>x!="")));
    }
-   if(mic!=null)mic.Drain(m);if(pc!=null)pc.Drain(p);
-   while(!mute&&(m.Count+p.Count)>0){var b=new float[480];for(int k=0;k<480;k++){float v=m.Count>0?m.Dequeue():0;if(p.Count>0)v+=p.Dequeue();b[k]=Math.Max(-1,Math.Min(1,v));}w.Add(b);Tick(b);}
+   if(mic!=null)mic.Poll(sw.ElapsedMilliseconds);if(pc!=null)pc.Poll(sw.ElapsedMilliseconds);
+   while(!mute&&((m!=null&&m.Count>0)||(p!=null&&p.Count>0)))WriteFrame(w,m,p,echo,health);
   }
  }
  BlockingCollection<Row> translations=new BlockingCollection<Row>(4);
@@ -125,6 +163,9 @@ class Meeting {
   }
  }
  void RunCore(string file){
+  using(var lease=Recovery.Begin(id))RunSession(file);
+ }
+ void RunSession(string file){
   importing=file!=null;
   try{
    using(var e=new Speech(opt.engine)){
@@ -146,7 +187,9 @@ class Meeting {
     },TaskCreationOptions.LongRunning);
     try{using(var w=new WaveWriter(Store.P(id,"录音.wav"))){recording=w;if(importing)Import(file,w);else Live(w);Flush();}}
     finally{
-     recording=null;Store.State(id,"整理中");queue.CompleteAdding();worker.Wait();translations.CompleteAdding();t.Wait();
+     recording=null;queue.CompleteAdding();
+     try{Store.State(id,"整理中");}
+     finally{try{worker.Wait();}finally{translations.CompleteAdding();t.Wait();}}
      if(droppedCuts.Count>0)File.AppendAllLines(Store.P(id,"待补转.txt"),droppedCuts.Select(Store.Time),Store.Utf);
     }
    }

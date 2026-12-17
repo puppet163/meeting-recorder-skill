@@ -371,7 +371,7 @@ function showMeeting() {
   const state = data ? data.state : '';
   const seconds = meeting ? meeting.seconds : 0;
   $('title').textContent = data ? data.title : '会议工作台';
-  $('meeting-info').textContent = data ? dateLabel(chosen) + ' · ' + state : '选中一场会议查看字幕和纪要';
+  $('meeting-info').textContent = data ? dateLabel(chosen) + ' · ' + state + (data.warning ? ' · ' + data.warning : '') : '选中一场会议查看字幕和纪要';
   $('clock').textContent = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(n => String(n).padStart(2, '0')).join(':');
   $('record-dot').classList.toggle('live', state === '录音中');

@@ -53,7 +53,7 @@ class Pcm {
  }
 }
 class WaveWriter:IDisposable{
- BinaryWriter w;int count,last;
+ BinaryWriter w;int count,last,durable;
  public WaveWriter(string path){
   w=new BinaryWriter(new FileStream(path,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.Read));
   w.Write(0x46464952);w.Write(36);w.Write(0x45564157);w.Write(0x20746d66);w.Write(16);w.Write(65537);w.Write(16000);w.Write(32000);w.Write((short)2);w.Write((short)16);w.Write(0x61746164);w.Write(0);
@@ -61,18 +61,24 @@ class WaveWriter:IDisposable{
  public void Add(float[] a){
   if(count>2000000000)throw new Exception("单场超出 WAV 时长上限");
   byte[] b=new byte[a.Length*2];for(int i=0;i<a.Length;i++){short v=(short)(a[i]*32767);b[i*2]=(byte)v;b[i*2+1]=(byte)(v>>8);}w.Write(b);count+=b.Length;
-  if(count-last>=64000)Sync();
+  if(count-durable>=64000)Checkpoint();
  }
  public void Publish(){if(count!=last)Sync();}
  void Sync(){w.Seek(4,SeekOrigin.Begin);w.Write(36+count);w.Seek(40,SeekOrigin.Begin);w.Write(count);w.Seek(0,SeekOrigin.End);w.Flush();last=count;}
- public void Dispose(){Sync();w.Dispose();}
+ void Checkpoint(){
+  Sync();((FileStream)w.BaseStream).Flush(true);durable=count;
+ }
+ public void Dispose(){try{Checkpoint();}finally{w.Dispose();}}
 }
 
 [ComImport,Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]class DeviceEnum{}
 [ComImport,Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface Enumerator{void Skip();void GetDefaultAudioEndpoint(int flow,int role,out Device d);}
 [ComImport,Guid("D666063F-1587-4E43-81F1-B948E807363F"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface Device{void Activate(ref Guid g,uint ctx,P param,[MarshalAs(UnmanagedType.IUnknown)]out object v);}
+interface Device{void Activate(ref Guid g,uint ctx,P param,[MarshalAs(UnmanagedType.IUnknown)]out object v);
+ void OpenPropertyStore(uint mode,out P store);
+ void GetId([MarshalAs(UnmanagedType.LPWStr)]out string id);
+}
 [ComImport,Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface Client{
  void Initialize(int mode,uint flags,long duration,long periodicity,P fmt,P session);
@@ -80,7 +86,7 @@ interface Client{
 }
 [ComImport,Guid("C8ADBD64-E71E-48a0-A4DE-185C395CD317"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface Capture{void GetBuffer(out P data,out uint n,out uint flags,P pos,P time);void ReleaseBuffer(uint n);void GetNextPacketSize(out uint n);}
-class Input:IDisposable{
+class Input:IAudioInput{
  Enumerator devices;Device device;Client client;Capture cap;Pcm pcm;int align;bool running;
  public Input(bool desktop){
   try{
@@ -92,6 +98,13 @@ class Input:IDisposable{
    }finally{Marshal.FreeCoTaskMem(fmt);}
    id=typeof(Capture).GUID;client.GetService(ref id,out obj);cap=(Capture)obj;client.Start();running=true;
   }catch{Dispose();throw;}
+ }
+ public bool IsDefault(bool desktop){
+  Device current;devices.GetDefaultAudioEndpoint(desktop?0:1,0,out current);
+  try{
+   string a,b;device.GetId(out a);current.GetId(out b);
+   return String.Equals(a,b,StringComparison.Ordinal);
+  }finally{Marshal.ReleaseComObject(current);}
  }
  public void Drain(Queue<float> q){
   for(int i=0;i<100;i++){

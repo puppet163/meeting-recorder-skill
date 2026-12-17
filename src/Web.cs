@@ -350,7 +350,7 @@ static class MeetingWeb
                     Field(body, "revision", 24), stable);
             }
             else if (feed != "") throw new Exception("字幕类型无效");
-            return new { id = id, title = title, state = state, seconds = seconds, peaks = peaks, lines = lines };
+            return new { id = id, title = title, state = state, warning = CaptureHealth.Read(id,state), seconds = seconds, peaks = peaks, lines = lines };
         }
 
         // Live appends keep the file identity. Relabeling atomically replaces it,

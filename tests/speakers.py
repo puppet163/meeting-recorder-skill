@@ -132,7 +132,7 @@ def main():
     def invoke(*args, expected=0):
         return run([probe, cli, *map(str, args)], expected=expected, env=models)
 
-    assert meeting("version") == [{"version": "0.4.0"}]
+    assert meeting("version") == [{"version": "0.5.0"}]
     roster = qa / "名单.txt"
     write(roster, "姓名,角色\r\n样本甲,主持\r\n样本甲\t主持\r\n样本乙\r\nAlex,记录\r\nalex，研发\r\n", bom=True)
     assert meeting("roster-import", roster) == [{"added": 4}]
