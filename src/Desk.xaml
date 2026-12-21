@@ -41,7 +41,7 @@
 <Border Background="#F6F5F7" BorderBrush="#EBE8ED" BorderThickness="0,0,1,0"/>
 <Grid Margin="16,0">
 <Grid.RowDefinitions><RowDefinition Height="81"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-<StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0"><Border CornerRadius="10" Background="#614B79" Width="33" Height="33"><Path Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" HorizontalAlignment="Center" Data="M0 7 V12 M5 3 V15 M10 0 V18 M15 5 V13 M20 7 V11"/></Border><TextBlock Text="会议录音" FontWeight="SemiBold" FontSize="18" VerticalAlignment="Center" Margin="12,0,0,1"/></StackPanel>
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0"><Border Name="BrandMark" CornerRadius="10" Width="33" Height="33"/><TextBlock Text="会议录音" FontWeight="SemiBold" FontSize="18" VerticalAlignment="Center" Margin="12,0,0,1"/></StackPanel>
 <StackPanel Grid.Row="1" Name="Actions">
 <Button Name="New" Content="＋   新建会议" Background="#ECE7F2" Foreground="#55436E" Height="38" FontWeight="SemiBold"/>
 <UniformGrid Columns="2" Margin="0,10,0,23"><Button Name="Import" Content="导入录音" Background="White" BorderThickness="1" Margin="0,0,4,0"/><Button Name="Batch" Content="历史分析" Background="White" BorderThickness="1" Margin="4,0,0,0"/></UniformGrid>

@@ -1,3 +1,5 @@
+<img src="assets/M.png" width="76" alt="Meeting Recorder">
+
 # Meeting Recorder Skill
 
 [简体中文](README.md) · [Model sources](THIRD_PARTY.md) · [Tests](docs/testing.md)

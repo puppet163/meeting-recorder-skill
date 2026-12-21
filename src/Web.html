@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>会议录音助手</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,__MEETING_ICON__">
 <style nonce="__WEB_NONCE__">
 :root{color-scheme:light;--ink:#2e2938;--muted:#6e6579;--plum:#614b79;--plum-dark:#4c3862;--mint:#2c695a;--paper:#fffefa;--line:#e6dfe9;--sidebar:#f5f2f7;--danger:#963e49}
 *{box-sizing:border-box}
@@ -25,7 +26,7 @@ textarea{min-height:95px;resize:vertical}
 .sidebar{background:var(--sidebar);border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;gap:15px;min-width:0}
 .brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;margin-bottom:9px}
 .mark{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--plum);flex:none}
-.mark svg{width:22px;height:21px}
+
 .sidebar .primary,.sidebar .quiet{width:100%}
 .sidebar label{display:block;margin:5px 0 6px;color:var(--muted);font-size:13px}
 .meetings{display:flex;flex-direction:column;gap:4px;max-height:58vh;overflow:auto}
@@ -143,7 +144,7 @@ pre.muted{padding:15px 0}
 <body>
 <div class="shell">
   <aside class="sidebar" aria-label="会议导航">
-    <div class="brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 22"><path d="M2 9v4m5-8v12m5-16v20m5-15v10m5-7v4" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg></span>会议录音助手</div>
+    <div class="brand"><img class="mark" src="data:image/png;base64,__MEETING_ICON__" alt="">会议录音助手</div>
     <button class="primary" type="button" id="new">＋ 开始录音</button>
     <div>
       <label for="search">会议记录</label>

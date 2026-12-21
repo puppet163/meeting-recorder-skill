@@ -52,11 +52,18 @@ static class MeetingWeb
 
         public void Run()
         {
+            string icon;
+            using (var image = Assembly.GetExecutingAssembly().GetManifestResourceStream("Meeting.png"))
+            using (var buffer = new MemoryStream())
+            {
+                image.CopyTo(buffer);
+                icon = Convert.ToBase64String(buffer.ToArray());
+            }
             using (var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("Web.html"))
             {
                 if (resource == null) throw new Exception("缺少内嵌的 Web.html");
                 using (var reader = new StreamReader(resource, StrictUtf8))
-                    page = Store.Utf.GetBytes(reader.ReadToEnd().Replace("__WEB_NONCE__", nonce));
+                    page = Store.Utf.GetBytes(reader.ReadToEnd().Replace("__WEB_NONCE__", nonce).Replace("__MEETING_ICON__", icon));
             }
 
             var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -584,7 +591,7 @@ static class MeetingWeb
                 code == 405 ? "Method Not Allowed" : code == 409 ? "Conflict" : code == 413 ?
                 "Content Too Large" : code == 415 ? "Unsupported Media Type" : "Bad Request";
             string csp = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; " +
-                "script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce + "'; connect-src 'self'";
+                "script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce + "'; connect-src 'self'; img-src data:";
             var head = Encoding.ASCII.GetBytes("HTTP/1.1 " + code + " " + status +
                 "\r\nContent-Type: " + type + "\r\nContent-Length: " + bytes.Length +
                 "\r\nConnection: close\r\nCache-Control: no-store\r\nReferrer-Policy: same-origin" +

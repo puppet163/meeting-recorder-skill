@@ -45,6 +45,11 @@ class Studio {
  public Studio(string m,string a){mode=m;arg=a;preview=m=="--preview";}
  public void Run(){
   using(var x=typeof(Studio).Assembly.GetManifestResourceStream("Desk.xaml"))w=(Window)XamlReader.Load(x);
+  using(var icon=typeof(Studio).Assembly.GetManifestResourceStream("Meeting.png")){
+   var mark=BitmapFrame.Create(icon,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
+   w.Icon=mark;
+   N<Border>("BrandMark").Background=new ImageBrush(mark);
+  }
   w.Width=Math.Min(w.Width,SystemParameters.WorkArea.Width);w.Height=Math.Min(w.Height,SystemParameters.WorkArea.Height);
   System.Windows.Shell.WindowChrome.SetWindowChrome(w,new System.Windows.Shell.WindowChrome{CaptionHeight=0,ResizeBorderThickness=new Thickness(5),GlassFrameThickness=new Thickness(0),CornerRadius=new CornerRadius(0)});
   cfg=Store.Load();

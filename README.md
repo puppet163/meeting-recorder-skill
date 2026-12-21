@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/mark.svg" width="76" alt="会议录音助手">
+  <img src="assets/M.png" width="76" alt="会议录音助手">
   <h1>会议录音助手</h1>
   <p>在 Windows 上录音、转写和回听，把选中的会议交给 Agent 整理。</p>
   <p><a href="README.en.md">English</a>　·　<a href="#快速开始">快速开始</a>　·　<a href="docs/agent-jobs.md">Agent 协议</a>　·　<a href="THIRD_PARTY.md">模型与许可</a></p>
